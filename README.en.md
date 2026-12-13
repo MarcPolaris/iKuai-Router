@@ -7,12 +7,12 @@
 
 *Local-first · Admin-password auth · Full read/write · No cloud required*
 
-[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://github.com/hacs/integration)
+[![Home Assistant Marketplace](https://img.shields.io/badge/Home%20Assistant-Marketplace-41BDF5.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=MarcPolaris&repository=iKuai-Router&category=integration)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2024.11%2B-41BDF5.svg)](https://www.home-assistant.io/)
 [![Version](https://img.shields.io/github/v/release/MarcPolaris/iKuai-Router)](https://github.com/MarcPolaris/iKuai-Router/releases)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-[![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=MarcPolaris&repository=iKuai-Router&category=integration)
+[![Open in Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=MarcPolaris&repository=iKuai-Router&category=integration)
 
 
 
@@ -38,7 +38,7 @@ channel of this integration.
 | [Architecture](#architecture) | Data flow from the router API to HA entities |
 | [Highlights](#highlights) | What this integration does well |
 | [Requirements](#requirements) | HA / firmware versions and tested environment |
-| [Installation](#installation) | One-click HACS setup or manual install |
+| [Installation](#installation) | One-click Marketplace setup or manual install |
 | [Authentication](#authentication) | Admin password (recommended) or OpenAPI token |
 | [Configuration](#configuration) | Connection fields and every option |
 | [Entities](#entities) | Full entity inventory, grouped by device |
@@ -94,19 +94,39 @@ wireless radio; re-verified on `4.0.318-alpha`.
 
 ### Installation
 
-**HACS (recommended)**
+**Marketplace (recommended)**
 
-[![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=MarcPolaris&repository=iKuai-Router&category=integration)
+[![Open in Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=MarcPolaris&repository=iKuai-Router&category=integration)
 
-1. HACS → Integrations → ⋮ (top right) → **Custom repositories** → add
-   `https://github.com/MarcPolaris/iKuai-Router`, category **Integration**.
+Home Assistant 2026.11 replaced HACS with the built-in **Marketplace**. This repository is not in the default catalog, so add it by link:
+
+1. **Settings → Marketplace → Add from link** (top right).
+2. Paste `https://github.com/MarcPolaris/iKuai-Router`. The content type is detected as **Integration**; pick it manually if the dialog asks.
+3. Open the repository and select **Install**.
+4. If Home Assistant asks for a restart, restart from the repair, then add the integration under **Settings → Devices & services**.
+
+Already on HACS? Nothing to do - HACS content and custom repositories are migrated automatically when Home Assistant upgrades to 2026.11 or newer.
+
+<details>
+<summary>Home Assistant 2026.10 and older (HACS)</summary>
+
+1. HACS → ⋮ → **Custom repositories** → add `https://github.com/MarcPolaris/iKuai-Router`, category **Integration**.
 2. Search for **iKuai Router** and install it.
 3. Restart Home Assistant.
 
+</details>
+
 **Manual**
 
-Copy the `custom_components/ikuai_router` folder into your Home Assistant
-`config/custom_components/` directory and restart.
+Copy the `custom_components/ikuai_router` folder into your Home Assistant `config/custom_components/` directory and restart. A manual install gets no update notifications.
+
+#### Updating
+
+The Marketplace creates an update entity for this repository. New versions show up under **Settings → Updates** together with their release notes; after updating an integration, restart Home Assistant to apply it.
+
+#### Removing
+
+Open the repository page in the Marketplace, select the three-dot menu → **Uninstall**. If the integration is still configured, remove its entry under **Settings → Devices & services** first, or use **Delete and uninstall**.
 
 ### Authentication
 
