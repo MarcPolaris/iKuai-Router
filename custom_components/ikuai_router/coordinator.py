@@ -806,13 +806,21 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         }
 
     async def _fetch_legacy(self) -> dict[str, Any]:
-        """传统接口只取两个开关状态，失败不影响主流程。"""
+        """传统接口只取两个开关状态，失败不影响主流程。
+
+        凭据失效（会话过期 / 未登录）要抛 ConfigEntryAuthFailed 触发 HA
+        重新认证，不能和其它异常一起吞成 None，否则用户改了密码后只会
+        看到两个开关变灰，永远不会被提示重新登录。
+        """
         assert self.legacy is not None
         arp, stream = await asyncio.gather(
             self.legacy.get_arp_options(),
             self.legacy.get_stream_control(),
             return_exceptions=True,
         )
+        for item in (arp, stream):
+            if isinstance(item, IkuaiLegacyAuthError):
+                raise ConfigEntryAuthFailed(f"iKuai 传统接口凭据失效: {item}") from item
         return {
             "arp_filter": None
             if isinstance(arp, Exception) or not arp

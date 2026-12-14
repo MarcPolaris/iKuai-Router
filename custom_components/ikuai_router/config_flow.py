@@ -177,10 +177,18 @@ class IkuaiRouterConfigFlow(ConfigFlow, domain=DOMAIN):
                         session, f"{scheme}://{host}", new_user, new_pass, verify_ssl
                     )
                     if await client.async_login():
+                        # data 和 options 都要写：async_setup_entry 与后续读取都是
+                        # options 优先，只写 data 会被 options 里的旧密码盖掉，
+                        # 重新认证就白做了。options 的其它字段原样保留。
                         self.hass.config_entries.async_update_entry(
                             entry,
                             data={
                                 **entry.data,
+                                CONF_LEGACY_USERNAME: new_user,
+                                CONF_LEGACY_PASSWORD: new_pass,
+                            },
+                            options={
+                                **entry.options,
                                 CONF_LEGACY_USERNAME: new_user,
                                 CONF_LEGACY_PASSWORD: new_pass,
                             },
