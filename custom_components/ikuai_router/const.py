@@ -28,6 +28,9 @@ CONF_TOKEN: Final = "token"
 CONF_BASE_URL: Final = "base_url"          # 探测成功后固化的实际地址（含协议）
 CONF_VERIFY_SSL: Final = "verify_ssl"
 CONF_SCAN_INTERVAL: Final = "scan_interval"
+CONF_SYSTEM_SCAN_INTERVAL: Final = "system_scan_interval"
+CONF_CLIENTS_SCAN_INTERVAL: Final = "clients_scan_interval"
+CONF_LOGS_SCAN_INTERVAL: Final = "logs_scan_interval"
 CONF_ENABLE_CLIENTS: Final = "enable_client_entities"
 CONF_TRACKERS: Final = "trackers"          # {mac: {"name": str}}
 CONF_TRACKERS_EXTRA: Final = "trackers_extra"  # 手填设备名 / MAC（逗号分隔），便于添加离线终端
@@ -42,6 +45,13 @@ CONF_LEGACY_PASSWORD: Final = "legacy_password"
 
 DEFAULT_SCAN_INTERVAL: Final = 15
 MIN_SCAN_INTERVAL: Final = 5
+# 分档轮询：system 档（系统/网口/安全/备份/磁盘等慢变数据）默认 4 倍 scan，
+# clients 档（终端/流量/DHCP）跟随 scan，logs 档（日志/事件）默认 2 倍 scan。
+# 避免 18 个接口每轮全量并发，显著降低对路由器的请求压力。
+DEFAULT_SYSTEM_SCAN_INTERVAL: Final = 60
+DEFAULT_CLIENTS_SCAN_INTERVAL: Final = 15
+DEFAULT_LOGS_SCAN_INTERVAL: Final = 30
+MIN_TIER_INTERVAL: Final = 5
 DEFAULT_OFFLINE_GRACE: Final = 2          # 分钟
 DEFAULT_CPU_THRESHOLD: Final = 85         # %
 DEFAULT_MEM_THRESHOLD: Final = 90         # %
