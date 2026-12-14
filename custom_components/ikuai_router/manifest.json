@@ -2,7 +2,7 @@
   "domain": "ikuai_router",
   "name": "iKuai Router",
   "categories": [
-    "hubs_protocols"
+    "computers_network.routers_network"
   ],
   "codeowners": [
     "@MarcPolaris"
