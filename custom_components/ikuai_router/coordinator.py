@@ -15,15 +15,23 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from .api import IkuaiApi, IkuaiAuthError, IkuaiError
 from .legacy import IkuaiLegacyAuthError
 from .const import (
+    CONF_CLIENTS_SCAN_INTERVAL,
     CONF_DISK_THRESHOLD,
+    CONF_LOGS_SCAN_INTERVAL,
     CONF_OFFLINE_GRACE,
+    CONF_SCAN_INTERVAL,
+    CONF_SYSTEM_SCAN_INTERVAL,
     CONF_TRACKERS,
+    DEFAULT_CLIENTS_SCAN_INTERVAL,
     DEFAULT_DISK_THRESHOLD,
+    DEFAULT_LOGS_SCAN_INTERVAL,
     DEFAULT_OFFLINE_GRACE,
+    DEFAULT_SYSTEM_SCAN_INTERVAL,
     DISK_PURPOSE,
     DOMAIN,
     LOGGER,
     MAC_ACL_MODES,
+    MIN_TIER_INTERVAL,
 )
 from .legacy import IkuaiLegacyClient
 
@@ -91,11 +99,25 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         legacy: IkuaiLegacyClient | None,
         scan_interval: int,
     ) -> None:
+        # 心跳取三档中最快的间隔（各档内部自行判断是否到点采集）。
+        # 必须在 super().__init__() 前算好：那时 self.entry 尚未赋值。
+        def _tier_secs(key: str, default: int) -> int:
+            val = entry.options.get(key) or entry.data.get(key)
+            if not val:
+                val = entry.options.get(CONF_SCAN_INTERVAL) or scan_interval or default
+            return max(int(val), MIN_TIER_INTERVAL)
+
+        heartbeat = min(
+            _tier_secs(CONF_SYSTEM_SCAN_INTERVAL, DEFAULT_SYSTEM_SCAN_INTERVAL),
+            _tier_secs(CONF_CLIENTS_SCAN_INTERVAL, DEFAULT_CLIENTS_SCAN_INTERVAL),
+            _tier_secs(CONF_LOGS_SCAN_INTERVAL, DEFAULT_LOGS_SCAN_INTERVAL),
+        )
         super().__init__(
             hass,
             LOGGER,
+            config_entry=entry,
             name=f"{DOMAIN}_{entry.data.get('host', 'router')}",
-            update_interval=timedelta(seconds=scan_interval),
+            update_interval=timedelta(seconds=heartbeat),
         )
         self.entry = entry
         self.api = api
@@ -124,34 +146,132 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # 上一次抓到的「已配置 WAN 口」集合，用来检测路由器上加了/删了 WAN
         self._configured_wans: set[str] | None = None
         self._reloading = False
+        # 分档轮询：每档按各自间隔采集，未到间隔复用上次数据（_frag 缓存）
+        self._frag: dict[str, dict[str, Any]] = {}
+        self._tier_last: dict[str, float] = {}
+
+    # ------------------------------------------------------------------ 分档
+    def _opt(self, key: str, default: Any = None) -> Any:
+        return self.entry.options.get(key, self.entry.data.get(key, default))
+
+    def _tier_interval(self, key: str, default: int) -> int:
+        val = self._opt(key)
+        if not val:
+            val = self._opt(CONF_SCAN_INTERVAL) or default
+        return max(int(val), MIN_TIER_INTERVAL)
+
+    @property
+    def system_interval(self) -> int:
+        """system 档（系统/网口/安全/备份/磁盘等慢变数据）刷新间隔。"""
+        return self._tier_interval(CONF_SYSTEM_SCAN_INTERVAL, DEFAULT_SYSTEM_SCAN_INTERVAL)
+
+    @property
+    def clients_interval(self) -> int:
+        """clients 档（终端/流量/DHCP）刷新间隔。"""
+        return self._tier_interval(CONF_CLIENTS_SCAN_INTERVAL, DEFAULT_CLIENTS_SCAN_INTERVAL)
+
+    @property
+    def logs_interval(self) -> int:
+        """logs 档（日志/事件）刷新间隔。"""
+        return self._tier_interval(CONF_LOGS_SCAN_INTERVAL, DEFAULT_LOGS_SCAN_INTERVAL)
+
+    def _tier_due(self, tier: str, interval: int) -> bool:
+        now = time.monotonic()
+        last = self._tier_last.get(tier)
+        if last is None or now - last >= interval:
+            self._tier_last[tier] = now
+            return True
+        return False
 
     # ------------------------------------------------------------------ 抓取
     async def _async_update_data(self) -> dict[str, Any]:
         if not self._memory_loaded:
             self._memory_loaded = True
             self._client_memory = await self._async_load_memory()
+
+        auth_error: Exception | None = None
+
+        def _extract(
+            items: list[Any], names: list[str], cached: dict[str, Any]
+        ) -> dict[str, Any]:
+            """把 gather 结果拆成 {name: dict}，顺手收集凭据失效。
+
+            某路失败返回空 dict；与缓存合并时，空值不覆盖缓存，避免单路瞬时
+            失败把整档清空。
+            """
+            nonlocal auth_error
+            out: dict[str, Any] = {}
+            for name, item in zip(names, items):
+                if isinstance(item, Exception):
+                    if isinstance(item, (IkuaiAuthError, IkuaiLegacyAuthError)):
+                        auth_error = item
+                        LOGGER.warning("iKuai 登录凭据失效: %s", item)
+                    else:
+                        LOGGER.debug("接口 %s 抓取失败: %s", name, item)
+                    out[name] = {}
+                else:
+                    out[name] = _as_dict(item)
+            return {k: (v if v else cached.get(k, v)) for k, v in out.items()}
+
+        # 各档缓存的深拷贝：未到间隔的档复用上次数据
+        frag = {
+            k: (dict(v) if isinstance(v, dict) else v)
+            for k, v in self._frag.items()
+        }
         try:
-            results = await asyncio.gather(
-                self.api.get_system(),
-                self.api.get_clients(),
-                self.api.get_interfaces(),
-                self.api.get_wireless(),
-                self.api.get_ipv6_traffic(),
-                self.api.get_mac_mode(),
-                self.api.get_mac_rules(),
-                self.api.get_message_center(),
-                self.api.get_presence_log(),
-                self.api.get_system_log(),
-                self.api.get_ddns_log(),
-                self.api.get_wireless_log(),
-                self.api.get_backup(),
-                self.api.get_upgrade(),
-                self.api.get_upgrade_status(),
-                self.api.get_disks(),
-                self.api.get_traffic_summary(),
-                self.api.get_dhcp_static(),
-                return_exceptions=True,
-            )
+            # ---- system 档（系统/网口/安全/备份/磁盘等慢变数据）----
+            if self._tier_due("system", self.system_interval):
+                res = await asyncio.gather(
+                    self.api.get_system(),
+                    self.api.get_interfaces(),
+                    self.api.get_wireless(),
+                    self.api.get_ipv6_traffic(),
+                    self.api.get_mac_mode(),
+                    self.api.get_mac_rules(),
+                    self.api.get_backup(),
+                    self.api.get_upgrade(),
+                    self.api.get_upgrade_status(),
+                    self.api.get_disks(),
+                    return_exceptions=True,
+                )
+                frag["system"] = _extract(
+                    res,
+                    (
+                        "sys", "iface", "wifi", "v6", "mac_mode", "mac_rules",
+                        "backup", "upgrade", "upgrade_status", "disks",
+                    ),
+                    frag.get("system", {}),
+                )
+
+            # ---- clients 档（终端/流量/DHCP/在线记录）----
+            if self._tier_due("clients", self.clients_interval):
+                res = await asyncio.gather(
+                    self.api.get_clients(),
+                    self.api.get_traffic_summary(),
+                    self.api.get_dhcp_static(),
+                    self.api.get_presence_log(),
+                    return_exceptions=True,
+                )
+                frag["clients"] = _extract(
+                    res,
+                    ("clients", "traffic", "dhcp", "presence"),
+                    frag.get("clients", {}),
+                )
+
+            # ---- logs 档（日志/事件）----
+            if self._tier_due("logs", self.logs_interval):
+                res = await asyncio.gather(
+                    self.api.get_message_center(),
+                    self.api.get_system_log(),
+                    self.api.get_ddns_log(),
+                    self.api.get_wireless_log(),
+                    return_exceptions=True,
+                )
+                frag["logs"] = _extract(
+                    res,
+                    ("msg", "system_log", "ddns", "wifi_log"),
+                    frag.get("logs", {}),
+                )
         except IkuaiAuthError as err:
             raise ConfigEntryAuthFailed(str(err)) from err
         except IkuaiError as err:
@@ -159,43 +279,30 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         # 只要有一路报「凭据失效」，整轮数据都不可信：抛 ConfigEntryAuthFailed
         # 让 HA 自动弹出重新认证，而不是每轮刷 warn 日志继续拿空数据
-        auth_error: Exception | None = None
-
-        def safe(index: int) -> dict[str, Any]:
-            nonlocal auth_error
-            item = results[index]
-            if isinstance(item, Exception):
-                if isinstance(item, (IkuaiAuthError, IkuaiLegacyAuthError)):
-                    auth_error = item
-                    LOGGER.warning("iKuai 登录凭据失效: %s", item)
-                else:
-                    LOGGER.debug("接口 %s 抓取失败: %s", index, item)
-                return {}
-            return _as_dict(item)
-
-        (
-            sys_res,
-            clients_res,
-            iface_res,
-            wifi_res,
-            v6_res,
-            mac_mode_res,
-            mac_rules_res,
-            msg_res,
-            presence_res,
-            system_log_res,
-            ddns_res,
-            wifi_log_res,
-            backup_res,
-            upgrade_res,
-            upgrade_status_res,
-            disks_res,
-            traffic_res,
-            dhcp_res,
-        ) = (safe(i) for i in range(18))
-
         if auth_error is not None:
             raise ConfigEntryAuthFailed(str(auth_error)) from auth_error
+
+        system = frag.get("system", {})
+        clients = frag.get("clients", {})
+        logs = frag.get("logs", {})
+        sys_res = system.get("sys", {})
+        iface_res = system.get("iface", {})
+        wifi_res = system.get("wifi", {})
+        v6_res = system.get("v6", {})
+        mac_mode_res = system.get("mac_mode", {})
+        mac_rules_res = system.get("mac_rules", {})
+        backup_res = system.get("backup", {})
+        upgrade_res = system.get("upgrade", {})
+        upgrade_status_res = system.get("upgrade_status", {})
+        disks_res = system.get("disks", {})
+        clients_res = clients.get("clients", {})
+        traffic_res = clients.get("traffic", {})
+        dhcp_res = clients.get("dhcp", {})
+        presence_res = clients.get("presence", {})
+        msg_res = logs.get("msg", {})
+        system_log_res = logs.get("system_log", {})
+        ddns_res = logs.get("ddns", {})
+        wifi_log_res = logs.get("wifi_log", {})
 
         if not sys_res:
             raise UpdateFailed("无法读取系统信息，请检查网络连通性与登录凭据")
@@ -212,7 +319,9 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "backup": self._parse_backup(backup_res),
             "disks": self._parse_disks(disks_res),
             "dhcp": self._parse_dhcp(dhcp_res),
-            "events": self._parse_events(msg_res, presence_res, system_log_res, ddns_res, wifi_log_res),
+            "events": self._parse_events(
+                msg_res, presence_res, system_log_res, ddns_res, wifi_log_res
+            ),
             "legacy": {"arp_filter": None, "stream_control": None},
         }
 
@@ -234,6 +343,8 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         self._check_wan_set_changed(data)
 
+        # 全部成功才落缓存，失败时 HA 保留上一轮完整数据
+        self._frag = frag
         return data
 
     def _check_wan_set_changed(self, data: dict[str, Any]) -> None:
@@ -839,4 +950,3 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         mac = normalize_mac(mac)
         clients = (self.data or {}).get("clients_online", {})
         return clients.get(mac, {})
-
