@@ -13,9 +13,11 @@
         }
       },
       "reauth_confirm": {
-        "title": "更新令牌",
-        "description": "令牌已失效，请填入新的 OpenAPI 令牌。",
+        "title": "更新凭据",
+        "description": "已保存的凭据已失效。密码档请重新填写路由器管理员用户名和密码；令牌档请填入新的 OpenAPI 令牌。",
         "data": {
+          "legacy_username": "管理员用户名",
+          "legacy_password": "管理员密码",
           "token": "OpenAPI 令牌"
         }
       }
@@ -235,6 +237,132 @@
     "text": {
       "mac_input": {
         "name": "MAC 输入"
+      }
+    }
+  },
+  "services": {
+    "get_traffic_ranking": {
+      "name": "获取流量排行",
+      "description": "返回当日终端流量排行（前 100 名，按总流量降序）。",
+      "fields": {
+        "device_id": {
+          "name": "路由器"
+        },
+        "limit": {
+          "name": "条数",
+          "description": "返回多少条，默认 100。"
+        }
+      }
+    },
+    "get_protocol_stats": {
+      "name": "获取终端协议分布",
+      "description": "返回指定终端当日各协议分类的流量。",
+      "fields": {
+        "device_id": {
+          "name": "路由器"
+        },
+        "mac": {
+          "name": "MAC 地址"
+        },
+        "ip": {
+          "name": "IP 地址（可选）"
+        }
+      }
+    },
+    "get_offline_history": {
+      "name": "获取离线历史",
+      "description": "返回最近下线终端的记录与流量。",
+      "fields": {
+        "device_id": {
+          "name": "路由器"
+        },
+        "limit": {
+          "name": "条数"
+        }
+      }
+    },
+    "add_mac_rule": {
+      "name": "添加 MAC 规则",
+      "description": "在 MAC 访问控制中新增一条规则。",
+      "fields": {
+        "device_id": {
+          "name": "路由器"
+        },
+        "mac": {
+          "name": "MAC 地址"
+        },
+        "tagname": {
+          "name": "规则名称"
+        },
+        "comment": {
+          "name": "备注"
+        },
+        "expires": {
+          "name": "到期时间（unix 时间戳，0 为永久）"
+        }
+      }
+    },
+    "delete_mac_rule": {
+      "name": "删除 MAC 规则",
+      "description": "按规则 ID 删除 MAC 访问控制规则。",
+      "fields": {
+        "device_id": {
+          "name": "路由器"
+        },
+        "rule_id": {
+          "name": "规则 ID"
+        }
+      }
+    },
+    "block_client": {
+      "name": "临时封禁终端",
+      "description": "在黑名单模式下为该终端添加一条访问控制规则，可设置自动解封时间。",
+      "fields": {
+        "device_id": {
+          "name": "路由器"
+        },
+        "mac": {
+          "name": "MAC 地址"
+        },
+        "minutes": {
+          "name": "封禁时长（分钟，0 为永久）"
+        }
+      }
+    },
+    "unblock_client": {
+      "name": "解除终端封禁",
+      "description": "删除由本集成添加的临时封禁规则。",
+      "fields": {
+        "device_id": {
+          "name": "路由器"
+        },
+        "mac": {
+          "name": "MAC 地址"
+        }
+      }
+    },
+    "call_api": {
+      "name": "调用任意接口",
+      "description": "直接调用路由器 OpenAPI（探索性能力，路径需以 /api/ 开头）。",
+      "fields": {
+        "device_id": {
+          "name": "路由器"
+        },
+        "path": {
+          "name": "接口路径"
+        },
+        "method": {
+          "name": "方法"
+        },
+        "params": {
+          "name": "参数（JSON 字符串或对象）"
+        },
+        "timeout": {
+          "name": "超时（秒）"
+        },
+        "return_raw": {
+          "name": "返回完整响应体"
+        }
       }
     }
   }

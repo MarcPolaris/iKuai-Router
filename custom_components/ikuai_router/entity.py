@@ -1,11 +1,33 @@
 """实体基类与设备信息。"""
 from __future__ import annotations
 
+from typing import Any
+
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
 from .coordinator import IkuaiCoordinator
+
+
+def dig(data: Any, *keys: str) -> Any:
+    """按层级取值；任一层缺失或不是字典都返回 None。"""
+    for key in keys:
+        if not isinstance(data, dict):
+            return None
+        data = data.get(key)
+    return data
+
+
+def system(data: Any) -> dict[str, Any]:
+    """取 system 段；固件差异可能整段缺失，统一返回空字典。"""
+    value = dig(data, "system")
+    return value if isinstance(value, dict) else {}
+
+
+def compact(mapping: dict[str, Any]) -> dict[str, Any]:
+    """去掉值为 None 的属性，别把一堆 null 塞进实体属性。"""
+    return {key: value for key, value in mapping.items() if value is not None}
 
 
 class IkuaiEntity(CoordinatorEntity[IkuaiCoordinator]):

@@ -4,7 +4,7 @@ from __future__ import annotations
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, CONF_SCAN_INTERVAL
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -59,7 +59,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: IkuaiConfigEntry) -> boo
                     session, host, token, verify_ssl
                 )
             except IkuaiAuthError as err:
-                raise ConfigEntryNotReady(f"令牌无效: {err}") from err
+                raise ConfigEntryAuthFailed(f"令牌无效: {err}") from err
             except IkuaiConnectionError as err:
                 raise ConfigEntryNotReady(f"无法连接路由器: {err}") from err
 
@@ -67,6 +67,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: IkuaiConfigEntry) -> boo
     if password_mode:
         legacy = IkuaiLegacyClient(session, base_url, username, password, verify_ssl)
         if not await legacy.async_login():
+            # 被明确拒绝（有响应但没有 sess_key）才是凭据问题，走重新认证；
+            # 连不上/超时仍然是 ConfigEntryNotReady，由 HA 退避重试
+            if legacy.auth_rejected:
+                raise ConfigEntryAuthFailed("iKuai 管理账号被拒绝，请重新输入用户名密码")
             raise ConfigEntryNotReady("iKuai 管理账号登录失败，请检查用户名密码")
 
     rest_api: IkuaiApi | None = None

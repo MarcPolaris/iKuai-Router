@@ -57,6 +57,7 @@ class IkuaiLegacyClient:
         self._lock = asyncio.Lock()
         self._last_call = 0.0
         self.available = False
+        self.auth_rejected = False
 
     @property
     def base_url(self) -> str:
@@ -93,10 +94,12 @@ class IkuaiLegacyClient:
                 payload.get("message", "无 sess_key"),
             )
             self.available = False
+            self.auth_rejected = True
             return False
 
         self._sess_key = key
         self.available = True
+        self.auth_rejected = False
         return True
 
     @property

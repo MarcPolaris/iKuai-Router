@@ -152,38 +152,83 @@ class IkuaiRouterConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_reauth_confirm(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        """凭据失效后重新认证：密码档重新填用户名密码，令牌档重新填令牌。"""
         entry = self.hass.config_entries.async_get_entry(self.context["entry_id"])
         errors: dict[str, str] = {}
         assert entry is not None
 
-        if user_input is not None:
-            token = user_input[CONF_TOKEN].strip()
-            session = async_get_clientsession(self.hass)
-            try:
-                base_url, _info, _headers = await async_detect_base_url(
-                    session, entry.data[CONF_HOST], token
-                )
-            except IkuaiAuthError:
-                errors["base"] = "invalid_auth"
-            except (IkuaiConnectionError, IkuaiApiError):
-                errors["base"] = "cannot_connect"
-            else:
-                self.hass.config_entries.async_update_entry(
-                    entry,
-                    data={**entry.data, CONF_TOKEN: token, CONF_BASE_URL: base_url},
-                )
-                await self.hass.config_entries.async_reload(entry.entry_id)
-                return self.async_abort(reason="reauth_successful")
+        username = entry.options.get(CONF_LEGACY_USERNAME) or entry.data.get(
+            CONF_LEGACY_USERNAME
+        )
+        password_mode = bool(username and (
+            entry.options.get(CONF_LEGACY_PASSWORD)
+            or entry.data.get(CONF_LEGACY_PASSWORD)
+        ))
+        verify_ssl = bool(entry.data.get(CONF_VERIFY_SSL, False))
+        host = entry.data[CONF_HOST]
 
-        return self.async_show_form(
-            step_id="reauth_confirm",
-            data_schema=vol.Schema(
+        if user_input is not None:
+            session = async_get_clientsession(self.hass, verify_ssl=verify_ssl)
+            if password_mode:
+                new_user = (user_input.get(CONF_LEGACY_USERNAME) or "").strip()
+                new_pass = user_input.get(CONF_LEGACY_PASSWORD) or ""
+                for scheme in ("https", "http"):
+                    client = IkuaiLegacyClient(
+                        session, f"{scheme}://{host}", new_user, new_pass, verify_ssl
+                    )
+                    if await client.async_login():
+                        self.hass.config_entries.async_update_entry(
+                            entry,
+                            data={
+                                **entry.data,
+                                CONF_LEGACY_USERNAME: new_user,
+                                CONF_LEGACY_PASSWORD: new_pass,
+                            },
+                        )
+                        await self.hass.config_entries.async_reload(entry.entry_id)
+                        return self.async_abort(reason="reauth_successful")
+                errors["base"] = "invalid_auth"
+            else:
+                token = (user_input.get(CONF_TOKEN) or "").strip()
+                try:
+                    base_url, _info, _headers = await async_detect_base_url(
+                        session, host, token, verify_ssl
+                    )
+                except IkuaiAuthError:
+                    errors["base"] = "invalid_auth"
+                except (IkuaiConnectionError, IkuaiApiError):
+                    errors["base"] = "cannot_connect"
+                else:
+                    self.hass.config_entries.async_update_entry(
+                        entry,
+                        data={**entry.data, CONF_TOKEN: token, CONF_BASE_URL: base_url},
+                    )
+                    await self.hass.config_entries.async_reload(entry.entry_id)
+                    return self.async_abort(reason="reauth_successful")
+
+        if password_mode:
+            data_schema = vol.Schema(
+                {
+                    vol.Required(
+                        CONF_LEGACY_USERNAME, default=username
+                    ): str,
+                    vol.Required(CONF_LEGACY_PASSWORD): selector.TextSelector(
+                        selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+                    ),
+                }
+            )
+        else:
+            data_schema = vol.Schema(
                 {
                     vol.Required(CONF_TOKEN): selector.TextSelector(
                         selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
                     )
                 }
-            ),
+            )
+
+        return self.async_show_form(
+            step_id="reauth_confirm",
+            data_schema=data_schema,
             errors=errors,
         )
 

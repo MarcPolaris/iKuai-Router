@@ -13,9 +13,11 @@
         }
       },
       "reauth_confirm": {
-        "title": "Update token",
-        "description": "The token is no longer valid. Please enter a new OpenAPI token.",
+        "title": "Update credentials",
+        "description": "The stored credentials no longer work. Password mode: re-enter the admin username and password. Token mode: enter a new OpenAPI token.",
         "data": {
+          "legacy_username": "Admin username",
+          "legacy_password": "Admin password",
           "token": "OpenAPI token"
         }
       }
@@ -235,6 +237,132 @@
     "text": {
       "mac_input": {
         "name": "MAC input"
+      }
+    }
+  },
+  "services": {
+    "get_traffic_ranking": {
+      "name": "Get traffic ranking",
+      "description": "Returns today's per-client traffic ranking (top 100, highest total first).",
+      "fields": {
+        "device_id": {
+          "name": "Router"
+        },
+        "limit": {
+          "name": "Count",
+          "description": "How many rows to return, 100 by default."
+        }
+      }
+    },
+    "get_protocol_stats": {
+      "name": "Get client protocol breakdown",
+      "description": "Returns today's traffic per protocol category for one client.",
+      "fields": {
+        "device_id": {
+          "name": "Router"
+        },
+        "mac": {
+          "name": "MAC address"
+        },
+        "ip": {
+          "name": "IP address (optional)"
+        }
+      }
+    },
+    "get_offline_history": {
+      "name": "Get offline history",
+      "description": "Returns recent offline clients with their traffic.",
+      "fields": {
+        "device_id": {
+          "name": "Router"
+        },
+        "limit": {
+          "name": "Count"
+        }
+      }
+    },
+    "add_mac_rule": {
+      "name": "Add MAC rule",
+      "description": "Adds a rule to MAC access control.",
+      "fields": {
+        "device_id": {
+          "name": "Router"
+        },
+        "mac": {
+          "name": "MAC address"
+        },
+        "tagname": {
+          "name": "Rule name"
+        },
+        "comment": {
+          "name": "Note"
+        },
+        "expires": {
+          "name": "Expiry (unix timestamp, 0 = never)"
+        }
+      }
+    },
+    "delete_mac_rule": {
+      "name": "Delete MAC rule",
+      "description": "Deletes a MAC access control rule by its ID.",
+      "fields": {
+        "device_id": {
+          "name": "Router"
+        },
+        "rule_id": {
+          "name": "Rule ID"
+        }
+      }
+    },
+    "block_client": {
+      "name": "Block a client temporarily",
+      "description": "Adds an access control rule for the client in blacklist mode, with an optional auto-unblock.",
+      "fields": {
+        "device_id": {
+          "name": "Router"
+        },
+        "mac": {
+          "name": "MAC address"
+        },
+        "minutes": {
+          "name": "Duration (minutes, 0 = permanent)"
+        }
+      }
+    },
+    "unblock_client": {
+      "name": "Unblock a client",
+      "description": "Removes the temporary block rule added by this integration.",
+      "fields": {
+        "device_id": {
+          "name": "Router"
+        },
+        "mac": {
+          "name": "MAC address"
+        }
+      }
+    },
+    "call_api": {
+      "name": "Call any API",
+      "description": "Calls the router OpenAPI directly (exploratory; the path must start with /api/).",
+      "fields": {
+        "device_id": {
+          "name": "Router"
+        },
+        "path": {
+          "name": "API path"
+        },
+        "method": {
+          "name": "Method"
+        },
+        "params": {
+          "name": "Parameters (JSON string or object)"
+        },
+        "timeout": {
+          "name": "Timeout (seconds)"
+        },
+        "return_raw": {
+          "name": "Return full response body"
+        }
       }
     }
   }

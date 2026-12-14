@@ -24,7 +24,14 @@ from .const import (
     DEFAULT_MEM_THRESHOLD,
 )
 from .coordinator import IkuaiCoordinator, normalize_mac
-from .entity import IkuaiEntity, interfaces_device, maintenance_device, main_device
+from .entity import (
+    IkuaiEntity,
+    dig,
+    interfaces_device,
+    maintenance_device,
+    main_device,
+    system,
+)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -49,18 +56,18 @@ ALERT_SENSORS: Final = (
         translation_key="cpu_high",
         icon="mdi:speedometer",
         device_class=BinarySensorDeviceClass.PROBLEM,
-        is_on_fn=lambda d, e: (d["system"]["cpu_load"] or 0)
+        is_on_fn=lambda d, e: (system(d).get("cpu_load") or 0)
         >= _threshold(e, CONF_CPU_THRESHOLD, DEFAULT_CPU_THRESHOLD),
-        attr_fn=lambda d: {"cpu_load": d["system"]["cpu_load"]},
+        attr_fn=lambda d: {"cpu_load": system(d).get("cpu_load")},
     ),
     IkuaiBinaryDescription(
         key="memory_high",
         translation_key="memory_high",
         icon="mdi:memory",
         device_class=BinarySensorDeviceClass.PROBLEM,
-        is_on_fn=lambda d, e: (d["system"]["memory_usage"] or 0)
+        is_on_fn=lambda d, e: (system(d).get("memory_usage") or 0)
         >= _threshold(e, CONF_MEM_THRESHOLD, DEFAULT_MEM_THRESHOLD),
-        attr_fn=lambda d: dict(d["system"]["memory_detail"]),
+        attr_fn=lambda d: dict(system(d).get("memory_detail") or {}),
     ),
     IkuaiBinaryDescription(
         key="log_disk_low",
@@ -68,9 +75,8 @@ ALERT_SENSORS: Final = (
         icon="mdi:harddisk-remove",
         device_class=BinarySensorDeviceClass.PROBLEM,
         entity_category=EntityCategory.DIAGNOSTIC,
-        is_on_fn=lambda d, e: d["system"]["log_disk"].get("use_percent") is not None
-        and d["system"]["log_disk"]["use_percent"] >= 90,
-        attr_fn=lambda d: dict(d["system"]["log_disk"]),
+        is_on_fn=lambda d, e: (dig(d, "system", "log_disk", "use_percent") or 0) >= 90,
+        attr_fn=lambda d: dict(system(d).get("log_disk") or {}),
     ),
     IkuaiBinaryDescription(
         key="firmware_update",

@@ -8,10 +8,12 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import IkuaiApi, IkuaiAuthError, IkuaiError
+from .legacy import IkuaiLegacyAuthError
 from .const import (
     CONF_DISK_THRESHOLD,
     CONF_OFFLINE_GRACE,
@@ -151,15 +153,21 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 return_exceptions=True,
             )
         except IkuaiAuthError as err:
-            raise UpdateFailed(str(err)) from err
+            raise ConfigEntryAuthFailed(str(err)) from err
         except IkuaiError as err:
             raise UpdateFailed(str(err)) from err
 
+        # 只要有一路报「凭据失效」，整轮数据都不可信：抛 ConfigEntryAuthFailed
+        # 让 HA 自动弹出重新认证，而不是每轮刷 warn 日志继续拿空数据
+        auth_error: Exception | None = None
+
         def safe(index: int) -> dict[str, Any]:
+            nonlocal auth_error
             item = results[index]
             if isinstance(item, Exception):
-                if isinstance(item, IkuaiAuthError):
-                    LOGGER.warning("iKuai 令牌失效: %s", item)
+                if isinstance(item, (IkuaiAuthError, IkuaiLegacyAuthError)):
+                    auth_error = item
+                    LOGGER.warning("iKuai 登录凭据失效: %s", item)
                 else:
                     LOGGER.debug("接口 %s 抓取失败: %s", index, item)
                 return {}
@@ -185,6 +193,9 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             traffic_res,
             dhcp_res,
         ) = (safe(i) for i in range(18))
+
+        if auth_error is not None:
+            raise ConfigEntryAuthFailed(str(auth_error)) from auth_error
 
         if not sys_res:
             raise UpdateFailed("无法读取系统信息，请检查网络连通性与登录凭据")

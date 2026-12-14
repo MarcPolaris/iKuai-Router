@@ -31,10 +31,13 @@ from .coordinator import IkuaiCoordinator, normalize_mac
 from .entity import (
     IkuaiEntity,
     clients_device,
+    compact,
+    dig,
     interfaces_device,
     main_device,
     maintenance_device,
     security_device,
+    system,
 )
 
 
@@ -107,8 +110,10 @@ SYSTEM_SENSORS: Final = (
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
         suggested_display_precision=1,
-        value_fn=lambda d: d["system"]["cpu_load"],
-        attr_fn=lambda d: {"cores": d["system"]["cpu_cores"], "freq": d["system"]["freq"]},
+        value_fn=lambda d: system(d).get("cpu_load"),
+        attr_fn=lambda d: compact(
+            {"cores": system(d).get("cpu_cores"), "freq": system(d).get("freq")}
+        ),
     ),
     IkuaiSensorDescription(
         key="memory_usage",
@@ -117,15 +122,15 @@ SYSTEM_SENSORS: Final = (
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
         suggested_display_precision=1,
-        value_fn=lambda d: d["system"]["memory_usage"],
-        attr_fn=lambda d: d["system"]["memory_detail"],
+        value_fn=lambda d: system(d).get("memory_usage"),
+        attr_fn=lambda d: system(d).get("memory_detail"),
     ),
     IkuaiSensorDescription(
         key="uptime",
         translation_key="uptime",
         icon="mdi:clock-outline",
         entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=lambda d: _format_duration(d["system"]["uptime"]),
+        value_fn=lambda d: _format_duration(system(d).get("uptime")),
     ),
     IkuaiSensorDescription(
         key="temperature",
@@ -134,7 +139,7 @@ SYSTEM_SENSORS: Final = (
         device_class=SensorDeviceClass.TEMPERATURE,
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda d: d["system"]["temperature"],
+        value_fn=lambda d: system(d).get("temperature"),
     ),
     IkuaiSensorDescription(
         key="online_users",
@@ -142,8 +147,8 @@ SYSTEM_SENSORS: Final = (
         icon="mdi:account-multiple",
         state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement="台",
-        value_fn=lambda d: d["system"]["online_users"],
-        attr_fn=lambda d: d["system"]["online_user_detail"],
+        value_fn=lambda d: system(d).get("online_users"),
+        attr_fn=lambda d: system(d).get("online_user_detail"),
     ),
     IkuaiSensorDescription(
         key="connection_count",
@@ -151,8 +156,8 @@ SYSTEM_SENSORS: Final = (
         icon="mdi:lan-connect",
         state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement="个",
-        value_fn=lambda d: d["system"]["connection_count"],
-        attr_fn=lambda d: d["system"]["connect_detail"],
+        value_fn=lambda d: system(d).get("connection_count"),
+        attr_fn=lambda d: system(d).get("connect_detail"),
     ),
     IkuaiSensorDescription(
         key="upload_speed",
@@ -163,8 +168,10 @@ SYSTEM_SENSORS: Final = (
         suggested_unit_of_measurement=UnitOfDataRate.MEGABYTES_PER_SECOND,
         suggested_display_precision=2,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda d: d["system"]["upload"],
-        attr_fn=lambda d: {"ipv6_upload_speed_mb": d["system"]["v6_stats"]["upload_speed"]},
+        value_fn=lambda d: system(d).get("upload"),
+        attr_fn=lambda d: compact(
+            {"ipv6_upload_speed_mb": dig(d, "system", "v6_stats", "upload_speed")}
+        ),
     ),
     IkuaiSensorDescription(
         key="download_speed",
@@ -175,8 +182,10 @@ SYSTEM_SENSORS: Final = (
         suggested_unit_of_measurement=UnitOfDataRate.MEGABYTES_PER_SECOND,
         suggested_display_precision=2,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda d: d["system"]["download"],
-        attr_fn=lambda d: {"ipv6_download_speed_mb": d["system"]["v6_stats"]["download_speed"]},
+        value_fn=lambda d: system(d).get("download"),
+        attr_fn=lambda d: compact(
+            {"ipv6_download_speed_mb": dig(d, "system", "v6_stats", "download_speed")}
+        ),
     ),
     IkuaiSensorDescription(
         key="total_upload",
@@ -187,7 +196,7 @@ SYSTEM_SENSORS: Final = (
         suggested_unit_of_measurement=UnitOfInformation.GIGABYTES,
         suggested_display_precision=2,
         state_class=SensorStateClass.TOTAL_INCREASING,
-        value_fn=lambda d: d["system"]["total_up"],
+        value_fn=lambda d: system(d).get("total_up"),
     ),
     IkuaiSensorDescription(
         key="total_download",
@@ -198,16 +207,16 @@ SYSTEM_SENSORS: Final = (
         suggested_unit_of_measurement=UnitOfInformation.GIGABYTES,
         suggested_display_precision=2,
         state_class=SensorStateClass.TOTAL_INCREASING,
-        value_fn=lambda d: d["system"]["total_down"],
+        value_fn=lambda d: system(d).get("total_down"),
     ),
     IkuaiSensorDescription(
         key="wan_ip",
         translation_key="wan_ip",
         icon="mdi:ip-network-outline",
         entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=lambda d: d["system"]["wan_ip"],
+        value_fn=lambda d: system(d).get("wan_ip"),
         attr_fn=lambda d: {
-            "all_wan_ips": d["system"]["wan_ip_list"],
+            "all_wan_ips": system(d).get("wan_ip_list"),
             "wan_online": f"{d['wan']['online']}/{d['wan']['total']}",
         },
     ),
@@ -217,7 +226,7 @@ SYSTEM_SENSORS: Final = (
         icon="mdi:router-network",
         state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement="台",
-        value_fn=lambda d: d["system"]["online_users"],
+        value_fn=lambda d: system(d).get("online_users"),
         attr_fn=_overview_attrs,
     ),
 )
@@ -229,8 +238,8 @@ WIRELESS_SENSORS: Final = (
         icon="mdi:access-point",
         state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement="台",
-        value_fn=lambda d: d["system"]["ap_online"],
-        attr_fn=lambda d: d["system"]["wireless_detail"],
+        value_fn=lambda d: system(d).get("ap_online"),
+        attr_fn=lambda d: system(d).get("wireless_detail"),
     ),
 )
 
@@ -266,9 +275,9 @@ MAINTENANCE_SENSORS: Final = (
         translation_key="firmware_version",
         icon="mdi:chip",
         entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=lambda d: _short_version(d["system"]["verinfo"].get("version"))
-        or _short_version(d["system"]["ver_string"]),
-        attr_fn=lambda d: dict(d["system"]["verinfo"]),
+        value_fn=lambda d: _short_version(dig(d, "system", "verinfo", "version"))
+        or _short_version(system(d).get("ver_string")),
+        attr_fn=lambda d: dict(system(d).get("verinfo") or {}),
     ),
     IkuaiSensorDescription(
         key="upgrade_status",
