@@ -31,6 +31,7 @@ SERVICES: tuple[str, ...] = (
     "block_client",
     "unblock_client",
     "call_api",
+    "wake_on_lan",
 )
 
 
@@ -213,6 +214,18 @@ async def async_setup_services(hass: HomeAssistant) -> None:
             raw=bool(call.data.get("return_raw", False)),
         )
 
+    async def wake_on_lan(call: ServiceCall) -> ServiceResponse:
+        """经路由器向局域网设备发送网络唤醒魔术包（密码档 V4 能力）。"""
+        coordinator = _coordinator(hass, call.data.get("device_id"))
+        legacy = coordinator.legacy
+        if legacy is None or not legacy.available:
+            raise ServiceValidationError(
+                "网络唤醒需要密码档（用户名/密码）且路由器在线，令牌档不支持"
+            )
+        mac = normalize_mac(call.data["mac"])
+        await legacy.async_wake(mac)
+        return {"mac": mac, "sent": True}
+
     device_field = {vol.Optional("device_id"): cv.string}
 
     hass.services.async_register(
@@ -294,6 +307,18 @@ async def async_setup_services(hass: HomeAssistant) -> None:
                 vol.Optional("params"): vol.Any(None, cv.string, dict, list),
                 vol.Optional("timeout", default=15): vol.All(vol.Coerce(float), vol.Range(min=1, max=120)),
                 vol.Optional("return_raw", default=False): cv.boolean,
+            }
+        ),
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        "wake_on_lan",
+        wake_on_lan,
+        schema=vol.Schema(
+            {
+                **device_field,
+                vol.Required("mac"): cv.string,
             }
         ),
         supports_response=SupportsResponse.OPTIONAL,

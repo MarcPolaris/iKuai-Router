@@ -243,6 +243,22 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     frag.get("system", {}),
                 )
 
+                # ---- 密码档扩展（V4 能力）：全局流量/网口链路/告警/测速 ----
+                if self.legacy is not None and self.legacy.available:
+                    lan_res, warn_res, spd_res = await asyncio.gather(
+                        self.legacy.get_lan_overview(),
+                        self.legacy.get_warnings(),
+                        self.legacy.get_speedtest(),
+                        return_exceptions=True,
+                    )
+                    for name, val in (
+                        ("lan", lan_res), ("warnings", warn_res), ("speedtest", spd_res)
+                    ):
+                        if isinstance(val, IkuaiLegacyAuthError):
+                            # 凭据失效：让整轮抛 ConfigEntryAuthFailed 拉起重新认证
+                            raise IkuaiAuthError(str(val)) from val
+                        frag["system"][name] = val if isinstance(val, dict) else {}
+
             # ---- clients 档（终端/流量/DHCP/在线记录）----
             if self._tier_due("clients", self.clients_interval):
                 res = await asyncio.gather(
@@ -323,6 +339,11 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 msg_res, presence_res, system_log_res, ddns_res, wifi_log_res
             ),
             "legacy": {"arp_filter": None, "stream_control": None},
+            # 密码档扩展（V4 能力，老固件/令牌档为空 dict，实体安全降级）
+            "global_stream": {},
+            "ports": {},
+            "warnings": {"total": 0, "levels": {}, "bind_status": None},
+            "speedtest": {},
         }
 
         data["interfaces"] = self._parse_interfaces(iface_res, v6_res)
@@ -332,6 +353,27 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "total": len(wan_lines),
         }
         data["configured_wans"] = self._configured_wans_now(iface_res)
+
+        # 密码档扩展数据的清洗（未采集/老固件时安全回落）
+        lan_overview = system.get("lan") or {}
+        data["global_stream"] = (
+            lan_overview.get("stream") if isinstance(lan_overview.get("stream"), dict) else {}
+        )
+        data["ports"] = (
+            lan_overview.get("ether_info")
+            if isinstance(lan_overview.get("ether_info"), dict)
+            else {}
+        )
+        warn_raw = system.get("warnings") or {}
+        warn_rows = [r for r in warn_raw.get("level_total", []) if isinstance(r, dict)]
+        data["warnings"] = {
+            "total": sum(int(r.get("count") or 0) for r in warn_rows),
+            "levels": {str(r.get("level")): r.get("count") for r in warn_rows},
+            "bind_status": warn_raw.get("bind_status"),
+        }
+        spd_raw = system.get("speedtest") or {}
+        recent = spd_raw.get("recent_data") if isinstance(spd_raw, dict) else None
+        data["speedtest"] = recent if isinstance(recent, dict) else {}
 
         online_map = self._parse_clients(clients_res)
         data["clients_online"] = online_map

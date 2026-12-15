@@ -165,6 +165,27 @@
       },
       "overview": {
         "name": "Router overview"
+      },
+      "global_connections": {
+        "name": "Global connections"
+      },
+      "global_download": {
+        "name": "Global download speed"
+      },
+      "global_upload": {
+        "name": "Global upload speed"
+      },
+      "global_total_down": {
+        "name": "Global total download"
+      },
+      "global_total_up": {
+        "name": "Global total upload"
+      },
+      "warnings": {
+        "name": "Warnings"
+      },
+      "speedtest_download": {
+        "name": "Speedtest download"
       }
     },
     "binary_sensor": {
@@ -182,6 +203,9 @@
       },
       "wan_connectivity": {
         "name": "{iface} connectivity"
+      },
+      "port_link": {
+        "name": "{port} link"
       }
     },
     "switch": {
@@ -215,6 +239,9 @@
       },
       "mac_unblock": {
         "name": "Delete MACs from input"
+      },
+      "speedtest": {
+        "name": "Start speedtest"
       }
     },
     "event": {
@@ -242,126 +269,139 @@
   },
   "services": {
     "get_traffic_ranking": {
-      "name": "Get traffic ranking",
-      "description": "Returns today's per-client traffic ranking (top 100, highest total first).",
+      "name": "获取流量排行",
+      "description": "返回当日终端流量排行（前 100 名，按总流量降序）。",
       "fields": {
         "device_id": {
-          "name": "Router"
+          "name": "路由器"
         },
         "limit": {
-          "name": "Count",
-          "description": "How many rows to return, 100 by default."
+          "name": "条数",
+          "description": "返回多少条，默认 100。"
         }
       }
     },
     "get_protocol_stats": {
-      "name": "Get client protocol breakdown",
-      "description": "Returns today's traffic per protocol category for one client.",
+      "name": "获取终端协议分布",
+      "description": "返回指定终端当日各协议分类的流量。",
       "fields": {
         "device_id": {
-          "name": "Router"
+          "name": "路由器"
         },
         "mac": {
-          "name": "MAC address"
+          "name": "MAC 地址"
         },
         "ip": {
-          "name": "IP address (optional)"
+          "name": "IP 地址（可选）"
         }
       }
     },
     "get_offline_history": {
-      "name": "Get offline history",
-      "description": "Returns recent offline clients with their traffic.",
+      "name": "获取离线历史",
+      "description": "返回最近下线终端的记录与流量。",
       "fields": {
         "device_id": {
-          "name": "Router"
+          "name": "路由器"
         },
         "limit": {
-          "name": "Count"
+          "name": "条数"
         }
       }
     },
     "add_mac_rule": {
-      "name": "Add MAC rule",
-      "description": "Adds a rule to MAC access control.",
+      "name": "添加 MAC 规则",
+      "description": "在 MAC 访问控制中新增一条规则。",
       "fields": {
         "device_id": {
-          "name": "Router"
+          "name": "路由器"
         },
         "mac": {
-          "name": "MAC address"
+          "name": "MAC 地址"
         },
         "tagname": {
-          "name": "Rule name"
+          "name": "规则名称"
         },
         "comment": {
-          "name": "Note"
+          "name": "备注"
         },
         "expires": {
-          "name": "Expiry (unix timestamp, 0 = never)"
+          "name": "到期时间（unix 时间戳，0 为永久）"
         }
       }
     },
     "delete_mac_rule": {
-      "name": "Delete MAC rule",
-      "description": "Deletes a MAC access control rule by its ID.",
+      "name": "删除 MAC 规则",
+      "description": "按规则 ID 删除 MAC 访问控制规则。",
       "fields": {
         "device_id": {
-          "name": "Router"
+          "name": "路由器"
         },
         "rule_id": {
-          "name": "Rule ID"
+          "name": "规则 ID"
         }
       }
     },
     "block_client": {
-      "name": "Block a client temporarily",
-      "description": "Adds an access control rule for the client in blacklist mode, with an optional auto-unblock.",
+      "name": "临时封禁终端",
+      "description": "在黑名单模式下为该终端添加一条访问控制规则，可设置自动解封时间。",
       "fields": {
         "device_id": {
-          "name": "Router"
+          "name": "路由器"
         },
         "mac": {
-          "name": "MAC address"
+          "name": "MAC 地址"
         },
         "minutes": {
-          "name": "Duration (minutes, 0 = permanent)"
+          "name": "封禁时长（分钟，0 为永久）"
         }
       }
     },
     "unblock_client": {
-      "name": "Unblock a client",
-      "description": "Removes the temporary block rule added by this integration.",
+      "name": "解除终端封禁",
+      "description": "删除由本集成添加的临时封禁规则。",
+      "fields": {
+        "device_id": {
+          "name": "路由器"
+        },
+        "mac": {
+          "name": "MAC 地址"
+        }
+      }
+    },
+    "call_api": {
+      "name": "调用任意接口",
+      "description": "直接调用路由器 OpenAPI（探索性能力，路径需以 /api/ 开头）。",
+      "fields": {
+        "device_id": {
+          "name": "路由器"
+        },
+        "path": {
+          "name": "接口路径"
+        },
+        "method": {
+          "name": "方法"
+        },
+        "params": {
+          "name": "参数（JSON 字符串或对象）"
+        },
+        "timeout": {
+          "name": "超时（秒）"
+        },
+        "return_raw": {
+          "name": "返回完整响应体"
+        }
+      }
+    },
+    "wake_on_lan": {
+      "name": "Wake on LAN",
+      "description": "Send a Wake-on-LAN magic packet through the router (password mode / V4 required).",
       "fields": {
         "device_id": {
           "name": "Router"
         },
         "mac": {
-          "name": "MAC address"
-        }
-      }
-    },
-    "call_api": {
-      "name": "Call any API",
-      "description": "Calls the router OpenAPI directly (exploratory; the path must start with /api/).",
-      "fields": {
-        "device_id": {
-          "name": "Router"
-        },
-        "path": {
-          "name": "API path"
-        },
-        "method": {
-          "name": "Method"
-        },
-        "params": {
-          "name": "Parameters (JSON string or object)"
-        },
-        "timeout": {
-          "name": "Timeout (seconds)"
-        },
-        "return_raw": {
-          "name": "Return full response body"
+          "name": "Target MAC",
+          "description": "MAC address of the device to wake, e.g. AA:BB:CC:DD:EE:FF"
         }
       }
     }

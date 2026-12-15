@@ -64,6 +64,16 @@ BUTTONS: Final = (
         action="start_upgrade",
         notify="已开始固件升级，请勿断电。",
     ),
+    IkuaiButtonDescription(
+        # 线路测速（V4）：对上次测过的口/全部 WAN 发起测速，结果由
+        # speedtest_download 传感器回读。needs_legacy：仅密码档可用。
+        key="speedtest",
+        translation_key="speedtest",
+        icon="mdi:speedometer",
+        needs_legacy=True,
+        action="speedtest",
+        notify="已发起线路测速，完成后结果将更新到测速传感器。",
+    ),
 )
 
 
@@ -147,6 +157,8 @@ class IkuaiButton(IkuaiEntity, ButtonEntity):
                 await api.trigger_backup()
             elif action == "start_upgrade":
                 await api.start_upgrade()
+            elif action == "speedtest":
+                await self._start_speedtest()
         except IkuaiPermissionError as err:
             # 令牌是有效的，只是路由器那边没给这个账号开权限，别当成"令牌失效"吓人
             LOGGER.warning("iKuai 按钮 %s 被路由器拒绝（权限不足）: %s", action, err)
@@ -167,6 +179,20 @@ class IkuaiButton(IkuaiEntity, ButtonEntity):
 
         if self.entity_description.notify:
             await self._notify(self.entity_description.notify)
+
+        if action in ("check_upgrade", "backup", "start_upgrade", "speedtest"):
+            self.hass.async_create_task(self._delayed_refresh())
+
+    async def _start_speedtest(self) -> None:
+        """发起线路测速：优先上次测的口，否则测全部已配置 WAN 口。"""
+        legacy = self.coordinator.legacy
+        assert legacy is not None
+        task = (self.coordinator.data.get("speedtest") or {}).get("task")
+        wans = sorted(self.coordinator.data.get("configured_wans") or ())
+        target = task or ",".join(wans)
+        if not target:
+            raise HomeAssistantError("未找到已配置的 WAN 口，无法发起测速")
+        await legacy.async_speedtest_start(target)
 
         if action in ("check_upgrade", "backup", "start_upgrade"):
             self.hass.async_create_task(self._delayed_refresh())

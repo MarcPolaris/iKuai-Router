@@ -41,6 +41,41 @@ from .entity import (
 )
 
 
+def _speedtest_field(data: dict[str, Any], field: str) -> Any:
+    """最近测速：取第一个有结果的 WAN 口的指定字段（Kbps → Mbps）。"""
+    rows = dig(data, "speedtest", "data") or {}
+    for row in rows.values():
+        if isinstance(row, dict) and row.get(field) not in (None, ""):
+            try:
+                return round(float(row[field]) / 1000, 2)
+            except (TypeError, ValueError):
+                return None
+    return None
+
+
+def _speedtest_attrs(data: dict[str, Any]) -> dict[str, Any]:
+    """测速详情：任务状态 + 各 WAN 口的上/下行（Mbps）。"""
+    spd = dig(data, "speedtest") or {}
+    per_wan: dict[str, Any] = {}
+    for name, row in (spd.get("data") or {}).items():
+        if not isinstance(row, dict):
+            continue
+        try:
+            per_wan[name] = {
+                "download_mbps": round(float(row["download"]) / 1000, 2),
+                "upload_mbps": round(float(row["upload"]) / 1000, 2),
+            }
+        except (KeyError, TypeError, ValueError):
+            per_wan[name] = {"status": row.get("status_msg")}
+    return compact(
+        {
+            "status": spd.get("global_status_msg"),
+            "interfaces": ",".join((spd.get("data") or {}).keys()) or None,
+            "per_wan": per_wan or None,
+        }
+    )
+
+
 @dataclass(frozen=True, kw_only=True)
 class IkuaiSensorDescription(SensorEntityDescription):
     """带取值函数的描述符。"""
@@ -240,6 +275,75 @@ WIRELESS_SENSORS: Final = (
         native_unit_of_measurement="台",
         value_fn=lambda d: system(d).get("ap_online"),
         attr_fn=lambda d: system(d).get("wireless_detail"),
+    ),
+)
+
+# 密码档 V4 扩展：全局连接/流量（lan/stream）、告警、测速。
+# 老固件/令牌档无数据 → value_fn 返回 None，实体为 unknown，不创建也没有损失。
+GLOBAL_SENSORS: Final = (
+    IkuaiSensorDescription(
+        key="global_connections",
+        translation_key="global_connections",
+        icon="mdi:lan-variant",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda d: (d.get("global_stream") or {}).get("connect_num"),
+    ),
+    IkuaiSensorDescription(
+        key="global_download",
+        translation_key="global_download",
+        icon="mdi:download-network",
+        device_class=SensorDeviceClass.DATA_RATE,
+        native_unit_of_measurement=UnitOfDataRate.KILOBYTES_PER_SECOND,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=lambda d: (d.get("global_stream") or {}).get("download"),
+    ),
+    IkuaiSensorDescription(
+        key="global_upload",
+        translation_key="global_upload",
+        icon="mdi:upload-network",
+        device_class=SensorDeviceClass.DATA_RATE,
+        native_unit_of_measurement=UnitOfDataRate.KILOBYTES_PER_SECOND,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=lambda d: (d.get("global_stream") or {}).get("upload"),
+    ),
+    IkuaiSensorDescription(
+        key="global_total_down",
+        translation_key="global_total_down",
+        icon="mdi:download-outline",
+        device_class=SensorDeviceClass.DATA_SIZE,
+        native_unit_of_measurement=UnitOfInformation.BYTES,
+        state_class=SensorStateClass.TOTAL,
+        value_fn=lambda d: (d.get("global_stream") or {}).get("total_down"),
+    ),
+    IkuaiSensorDescription(
+        key="global_total_up",
+        translation_key="global_total_up",
+        icon="mdi:upload-network",
+        device_class=SensorDeviceClass.DATA_SIZE,
+        native_unit_of_measurement=UnitOfInformation.BYTES,
+        state_class=SensorStateClass.TOTAL,
+        value_fn=lambda d: (d.get("global_stream") or {}).get("total_up"),
+    ),
+    IkuaiSensorDescription(
+        key="warnings",
+        translation_key="warnings",
+        icon="mdi:shield-alert-outline",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda d: (d.get("warnings") or {}).get("total"),
+        attr_fn=lambda d: compact(d.get("warnings") or {}),
+    ),
+    IkuaiSensorDescription(
+        key="speedtest_download",
+        translation_key="speedtest_download",
+        icon="mdi:speedometer",
+        device_class=SensorDeviceClass.DATA_RATE,
+        native_unit_of_measurement=UnitOfDataRate.MEGABITS_PER_SECOND,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=2,
+        value_fn=lambda d: _speedtest_field(d, "download"),
+        attr_fn=_speedtest_attrs,
     ),
 )
 
@@ -466,6 +570,13 @@ async def async_setup_entry(
 
     for desc in NETWORK_SENSORS:
         entities.append(IkuaiNetworkSensor(coordinator, desc))
+
+    # 密码档 V4 扩展：全局流量/告警/测速（老固件无数据 → value 为 None，安全 unknown）
+    for desc in GLOBAL_SENSORS:
+        if desc.key == "warnings":
+            entities.append(IkuaiNetworkSensor(coordinator, desc))
+        else:
+            entities.append(IkuaiSystemSensor(coordinator, desc))
 
     for desc in MAINTENANCE_SENSORS:
         entities.append(IkuaiMaintenanceSensor(coordinator, desc))

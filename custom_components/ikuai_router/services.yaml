@@ -141,3 +141,15 @@ call_api:
       default: false
       selector:
         boolean:
+
+wake_on_lan:
+  fields:
+    device_id:
+      selector:
+        device:
+          integration: ikuai_router
+    mac:
+      required: true
+      example: "AA:BB:CC:DD:EE:FF"
+      selector:
+        text:

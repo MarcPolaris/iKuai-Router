@@ -165,6 +165,27 @@
       },
       "overview": {
         "name": "Router overview"
+      },
+      "global_connections": {
+        "name": "Global connections"
+      },
+      "global_download": {
+        "name": "Global download speed"
+      },
+      "global_upload": {
+        "name": "Global upload speed"
+      },
+      "global_total_down": {
+        "name": "Global total download"
+      },
+      "global_total_up": {
+        "name": "Global total upload"
+      },
+      "warnings": {
+        "name": "Warnings"
+      },
+      "speedtest_download": {
+        "name": "Speedtest download"
       }
     },
     "binary_sensor": {
@@ -182,6 +203,9 @@
       },
       "wan_connectivity": {
         "name": "{iface} connectivity"
+      },
+      "port_link": {
+        "name": "{port} link"
       }
     },
     "switch": {
@@ -215,6 +239,9 @@
       },
       "mac_unblock": {
         "name": "Delete MACs from input"
+      },
+      "speedtest": {
+        "name": "Start speedtest"
       }
     },
     "event": {

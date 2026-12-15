@@ -26,6 +26,7 @@ from .const import (
 from .coordinator import IkuaiCoordinator, normalize_mac
 from .entity import (
     IkuaiEntity,
+    compact,
     dig,
     interfaces_device,
     maintenance_device,
@@ -104,6 +105,11 @@ async def async_setup_entry(
         if iface.get("is_wan"):
             entities.append(IkuaiWanConnectivitySensor(coordinator, iface_name))
 
+    # 密码档 V4 扩展：每物理网口的链路状态（ether_info）
+    for port_name, port in (coordinator.data or {}).get("ports", {}).items():
+        if isinstance(port, dict):
+            entities.append(IkuaiPortLinkSensor(coordinator, port_name))
+
     if entry.options.get(CONF_ENABLE_CLIENTS):
         for mac in entry.options.get(CONF_TRACKERS) or {}:
             mac = normalize_mac(mac)
@@ -165,6 +171,45 @@ class IkuaiWanConnectivitySensor(IkuaiEntity, BinarySensorEntity):
             "message": iface.get("errmsg"),
             "uptime_since": iface.get("connect_since"),
         }
+
+
+class IkuaiPortLinkSensor(IkuaiEntity, BinarySensorEntity):
+    """物理网口链路状态（V4 ether_info；速率/双工/驱动进属性）。
+
+    虚拟机网卡 speed 为 -1，属正常；链路是唯一可靠信号。
+    """
+
+    _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+    _attr_translation_key = "port_link"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: IkuaiCoordinator, port: str) -> None:
+        super().__init__(coordinator, interfaces_device(coordinator), f"port_link_{port}")
+        self._port = port
+        self._attr_translation_placeholders = {"port": port}
+        self._attr_icon = "mdi:ethernet"
+
+    @property
+    def _info(self) -> dict[str, Any]:
+        return (self.coordinator.data or {}).get("ports", {}).get(self._port, {})
+
+    @property
+    def is_on(self) -> bool:
+        return bool((self.coordinator.data or {}).get("ports", {}).get(self._port, {}).get("link"))
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        info = self._info
+        return compact(
+            {
+                "interface": info.get("interface"),
+                "speed": info.get("speed"),
+                "duplex": info.get("duplex"),
+                "mac": info.get("mac"),
+                "model": info.get("model"),
+                "driver": info.get("driver"),
+            }
+        )
 
 
 class IkuaiClientOnlineSensor(IkuaiEntity, BinarySensorEntity):

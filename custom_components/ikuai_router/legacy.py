@@ -15,6 +15,7 @@ characters」），这里做了串行化 + 调用间隔 + 自动重试。
 from __future__ import annotations
 
 import asyncio
+import base64
 import hashlib
 import json as _json
 import time as _time
@@ -65,19 +66,64 @@ class IkuaiLegacyClient:
 
     # ------------------------------------------------------------------ 登录
     async def async_login(self) -> bool:
-        """登录并保存 sess_key。失败返回 False（不抛异常，避免拖垮整个集成）。"""
-        body = {
-            "username": self._username,
-            "passwd": hashlib.md5(self._password.encode()).hexdigest(),
-            "passcode": "",
-            "login": True,
-        }
+        """登录并保存 sess_key；V4 固件自动升级 HTTPS + 新载荷。
+
+        V4 alpha 起 API 只在 HTTPS 提供：HTTP 端口对所有 /Action/* 返回
+        Nginx 401 页面（HTML，解析不出 JSON）。另外 V4 前端登录改发
+        ``passwd=md5(密码) + pass=base64("salt_11"+密码)`` 双字段，
+        实测老载荷在 HTTPS 上仍被接受，故先用老载荷，被拒再换 V4 载荷。
+        """
+        if await self._login_once():
+            self.available = True
+            self.auth_rejected = False
+            return True
+        # HTTP 网关整站 401（V4 把 API 挪去 HTTPS）→ 升级 scheme 重试一次
+        if self._base.startswith("http://"):
+            LOGGER.info(
+                "iKuai HTTP 接口无响应（可能是 V4 固件），自动升级为 HTTPS 重试"
+            )
+            self._base = "https://" + self._base.split("://", 1)[1]
+            if await self._login_once():
+                self.available = True
+                self.auth_rejected = False
+                return True
+        # HTTPS 下仍被拒：改用 V4 前端登录载荷再试一次
+        if await self._login_once(v4_payload=True):
+            LOGGER.info("iKuai 使用 V4 登录载荷认证成功")
+            self.available = True
+            self.auth_rejected = False
+            return True
+        self.available = False
+        self.auth_rejected = True
+        return False
+
+    async def _login_once(self, v4_payload: bool = False) -> bool:
+        """按指定载荷发一次登录请求，拿到 sess_key 记 True。"""
+        if v4_payload:
+            body = {
+                "username": self._username,
+                "passwd": hashlib.md5(self._password.encode()).hexdigest(),
+                "pass": base64.b64encode(
+                    ("salt_11" + self._password).encode()
+                ).decode(),
+                "mod-passwd": 1,
+            }
+        else:
+            body = {
+                "username": self._username,
+                "passwd": hashlib.md5(self._password.encode()).hexdigest(),
+                "passcode": "",
+                "login": True,
+            }
         try:
             async with asyncio.timeout(REQUEST_TIMEOUT):
                 async with self._session.post(
                     f"{self._base}/Action/login",
                     json=body,
-                    headers={"Content-Type": "application/json;charset=UTF-8"},
+                    headers={
+                        "Content-Type": "application/json;charset=UTF-8",
+                        "isAjax": "1",
+                    },
                     ssl=None if self._verify_ssl else False,
                 ) as resp:
                     payload = await _safe_json(resp)
@@ -89,17 +135,14 @@ class IkuaiLegacyClient:
 
         key = cookies.get("sess_key") or payload.get("sess_key")
         if not key:
-            LOGGER.warning(
-                "iKuai 登录被拒绝（%s），密码档功能不可用",
-                payload.get("message", "无 sess_key"),
+            # payload 为空多半是 HTML/401 页面（scheme 问题），否则才是凭据被拒
+            LOGGER.debug(
+                "iKuai 登录被拒（%s），payload=%s",
+                "HTML/401" if not payload else payload.get("message", "无 sess_key"),
             )
-            self.available = False
-            self.auth_rejected = True
             return False
 
         self._sess_key = key
-        self.available = True
-        self.auth_rejected = False
         return True
 
     @property
@@ -421,6 +464,42 @@ class IkuaiLegacyClient:
     async def reconnect_wan(self, interface_id: int = 1) -> None:
         """重拨指定 WAN 口（PPPoE 重连）。"""
         await self.async_call("wan", "link_pppoe_reconnect", {"id": interface_id})
+
+    # ================================================================ V4 扩展
+    # 以下端点面向 iKuai OS 4.x（老固件若不支持对应 func，async_call 返回空
+    # dict，协调器/实体侧安全降级为不可用）。
+
+    async def get_lan_overview(self) -> dict[str, Any]:
+        """全局实时流量 + 各网口链路状态（V4 ``lan`` 聚合端点）。
+
+        一次调用同时拿 ``stream``（全局连接数/速率/累计流量）与
+        ``ether_info``（每网口链路/速率/双工）。老固件若无 ``lan`` 端点，
+        退回 ``monitor_stream``，只补 stream 部分。
+        """
+        res = await self.async_call(
+            "lan", "show", {"TYPE": "ether_info,snapshoot,wan_vlan_fail,stream"}
+        )
+        if res:
+            return res
+        # 老固件兼容：monitor_stream 只有 stream 部分
+        stream = await self.async_call("monitor_stream", "show", {"TYPE": "stream"})
+        return {"stream": stream.get("stream", {})} if isinstance(stream, dict) else {}
+
+    async def get_warnings(self) -> dict[str, Any]:
+        """按级别的告警计数（V4 告警中心）。"""
+        return await self.async_call("warning", "show", {"TYPE": "level_total"})
+
+    async def get_speedtest(self) -> dict[str, Any]:
+        """最近一次线路测速结果（含各 WAN 口下载/上传，Kbps）。"""
+        return await self.async_call("speedtest", "show", {"TYPE": "recent_data"})
+
+    async def async_speedtest_start(self, interfaces: str) -> None:
+        """对指定 WAN 口发起一次线路测速（V4）。"""
+        await self.async_call("speedtest", "start", {"interface": interfaces})
+
+    async def async_wake(self, mac: str) -> None:
+        """经路由器向局域网设备发送网络唤醒魔术包（V4 ``wakeup/wake_mac``）。"""
+        await self.async_call("wakeup", "wake_mac", {"mac": mac.upper()})
 
     async def reboot(self) -> None:
         await self.async_call("reboots", "reboots", {})
