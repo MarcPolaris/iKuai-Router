@@ -186,6 +186,15 @@
       },
       "speedtest_download": {
         "name": "Speedtest download"
+      },
+      "app_flow_top": {
+        "name": "Top app by traffic"
+      },
+      "terminal_types": {
+        "name": "Terminal types"
+      },
+      "dhcp6_leases": {
+        "name": "IPv6 leases"
       }
     },
     "binary_sensor": {

@@ -245,14 +245,22 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
                 # ---- 密码档扩展（V4 能力）：全局流量/网口链路/告警/测速 ----
                 if self.legacy is not None and self.legacy.available:
-                    lan_res, warn_res, spd_res = await asyncio.gather(
+                    (
+                        lan_res, warn_res, spd_res,
+                        flow_res, term_res, dhcp6_res,
+                    ) = await asyncio.gather(
                         self.legacy.get_lan_overview(),
                         self.legacy.get_warnings(),
                         self.legacy.get_speedtest(),
+                        self.legacy.get_app_flow(),
+                        self.legacy.get_terminal_stats(),
+                        self.legacy.get_dhcp6_leases(),
                         return_exceptions=True,
                     )
                     for name, val in (
-                        ("lan", lan_res), ("warnings", warn_res), ("speedtest", spd_res)
+                        ("lan", lan_res), ("warnings", warn_res), ("speedtest", spd_res),
+                        ("app_flow", flow_res), ("terminal_stats", term_res),
+                        ("dhcp6", dhcp6_res),
                     ):
                         if isinstance(val, IkuaiLegacyAuthError):
                             # 凭据失效：让整轮抛 ConfigEntryAuthFailed 拉起重新认证
@@ -344,6 +352,10 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "ports": {},
             "warnings": {"total": 0, "levels": {}, "bind_status": None},
             "speedtest": {},
+            # 第一梯队 V4 扩展（老固件/令牌档为空，实体安全降级）
+            "app_flow": {},
+            "terminal_stats": {},
+            "dhcp6": {},
         }
 
         data["interfaces"] = self._parse_interfaces(iface_res, v6_res)
@@ -374,6 +386,11 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         spd_raw = system.get("speedtest") or {}
         recent = spd_raw.get("recent_data") if isinstance(spd_raw, dict) else None
         data["speedtest"] = recent if isinstance(recent, dict) else {}
+
+        # V4 扩展：应用流量/终端统计/IPv6 租约，原样留给实体解析
+        data["app_flow"] = system.get("app_flow") or {}
+        data["terminal_stats"] = system.get("terminal_stats") or {}
+        data["dhcp6"] = system.get("dhcp6") or {}
 
         online_map = self._parse_clients(clients_res)
         data["clients_online"] = online_map

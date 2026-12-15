@@ -186,6 +186,15 @@
       },
       "speedtest_download": {
         "name": "最近测速下载"
+      },
+      "app_flow_top": {
+        "name": "流量最高应用"
+      },
+      "terminal_types": {
+        "name": "终端类型数"
+      },
+      "dhcp6_leases": {
+        "name": "IPv6 租约数"
       }
     },
     "binary_sensor": {

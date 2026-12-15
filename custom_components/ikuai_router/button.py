@@ -18,7 +18,13 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .api import IkuaiPermissionError
 from .const import LOGGER, MODE_BLACKLIST
 from .coordinator import IkuaiCoordinator, normalize_mac
-from .entity import IkuaiEntity, interfaces_device, maintenance_device, security_device
+from .entity import (
+    IkuaiEntity,
+    extension_device,
+    interfaces_device,
+    maintenance_device,
+    security_device,
+)
 from .services import BLOCK_COMMENT, BLOCK_TAG_PREFIX, block_tagname
 from .text import _parse_macs
 
@@ -141,7 +147,12 @@ class IkuaiButton(IkuaiEntity, ButtonEntity):
     entity_description: IkuaiButtonDescription
 
     def __init__(self, coordinator: IkuaiCoordinator, desc: IkuaiButtonDescription) -> None:
-        device = maintenance_device(coordinator)
+        # 线路测速归到「扩展服务」，和测速结果传感器同组；其余留系统管理
+        device = (
+            extension_device(coordinator)
+            if desc.key == "speedtest"
+            else maintenance_device(coordinator)
+        )
         super().__init__(coordinator, device, f"btn_{desc.key}")
         self.entity_description = desc
 
@@ -193,9 +204,6 @@ class IkuaiButton(IkuaiEntity, ButtonEntity):
         if not target:
             raise HomeAssistantError("未找到已配置的 WAN 口，无法发起测速")
         await legacy.async_speedtest_start(target)
-
-        if action in ("check_upgrade", "backup", "start_upgrade"):
-            self.hass.async_create_task(self._delayed_refresh())
 
     async def _notify(self, message: str) -> None:
         """尽量弹一个持久通知；部分环境未启用该功能时静默跳过。"""

@@ -497,6 +497,23 @@ class IkuaiLegacyClient:
         """对指定 WAN 口发起一次线路测速（V4）。"""
         await self.async_call("speedtest", "start", {"interface": interfaces})
 
+    async def get_app_flow(self) -> dict[str, Any]:
+        """应用流量排行（V4 ``monitor_app_flow/protocol_flow``）。
+
+        老固件无此端点时 ``async_call`` 返回空 dict，实体安全降级。
+        """
+        # V4 端点实际 TYPE 为 proto3_day（当天应用流量排行）；
+        # protocol_flow 会被路由器回 2007 unknown TYPE。
+        return await self.async_call("monitor_app_flow", "show", {"TYPE": "proto3_day"})
+
+    async def get_terminal_stats(self) -> dict[str, Any]:
+        """按终端的今日流量/设备类型统计（V4 ``audit_terminal_stat``）。"""
+        return await self.async_call("audit_terminal_stat", "show", {})
+
+    async def get_dhcp6_leases(self) -> dict[str, Any]:
+        """IPv6 租约列表（V4 ``dhcp6_lease/client_list``）。"""
+        return await self.async_call("dhcp6_lease", "show", {"TYPE": "client_list"})
+
     async def async_wake(self, mac: str) -> None:
         """经路由器向局域网设备发送网络唤醒魔术包（V4 ``wakeup/wake_mac``）。"""
         await self.async_call("wakeup", "wake_mac", {"mac": mac.upper()})

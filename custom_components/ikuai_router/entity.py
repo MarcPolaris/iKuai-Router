@@ -89,6 +89,17 @@ def maintenance_device(coordinator: IkuaiCoordinator) -> DeviceInfo:
     )
 
 
+def extension_device(coordinator: IkuaiCoordinator) -> DeviceInfo:
+    """扩展服务：密码档 V4 提供的测速/应用流量等增值能力。"""
+    return DeviceInfo(
+        identifiers={(DOMAIN, f"{coordinator.gwid}_extension")},
+        name="扩展服务",
+        manufacturer="iKuai",
+        model="Extension Services",
+        via_device_id=coordinator.hub_device_id,
+    )
+
+
 def clients_device(coordinator: IkuaiCoordinator) -> DeviceInfo:
     # 终端监控：在线终端追踪器 + 今日总流量，数据源都是 monitor_lanip
     return DeviceInfo(

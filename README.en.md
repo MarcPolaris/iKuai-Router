@@ -221,6 +221,18 @@ web "Upgrade now" button — it really flashes the firmware and reboots the rout
 interrupting the network for a few minutes; pick your moment), back up
 configuration, reboot router.
 
+#### Extension services (password auth + iKuai OS 4.x only)
+
+Value-added entities backed by the new V4 endpoints. On older firmware or with
+token-only auth these stay unavailable without affecting anything else:
+
+Global connections, global upload/download rate, cumulative upload/download
+traffic, warning count. Recent speedtest download (per-WAN results in
+attributes) plus a "Start speedtest" button. Top app by traffic (Top 10 in
+attributes), terminal type count (per-type counts and today's traffic in
+attributes), IPv6 lease count. One link binary sensor per physical port
+(eth0/eth1/…, with speed/duplex/MAC in attributes).
+
 #### Client monitor (only when clients are tracked)
 
 Today's total traffic (Top 10 ranking in the attributes).

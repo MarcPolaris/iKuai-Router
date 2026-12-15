@@ -33,12 +33,111 @@ from .entity import (
     clients_device,
     compact,
     dig,
+    extension_device,
     interfaces_device,
     main_device,
     maintenance_device,
     security_device,
     system,
 )
+
+
+def _rows(data: dict[str, Any], key: str) -> list[dict[str, Any]]:
+    """从 V4 端点结果里取记录列表。
+
+    不同固件/端点的外壳 key 不统一（data / list / proto3_day / client_list …），
+    依次尝试常见 key，最后兜底取第一个 list 值。
+    """
+    raw = data.get(key) if isinstance(data, dict) else None
+    if isinstance(raw, list):
+        return [r for r in raw if isinstance(r, dict)]
+    if isinstance(raw, dict):
+        for name in ("data", "list", "rows", "items", "client_data", "proto3_day"):
+            val = raw.get(name)
+            if isinstance(val, list):
+                return [r for r in val if isinstance(r, dict)]
+        # 兜底：取第一个值是 list 的字段（如 proto3_day / client_list）
+        for val in raw.values():
+            if isinstance(val, list) and val and isinstance(val[0], dict):
+                return [r for r in val if isinstance(r, dict)]
+    return []
+
+
+def _app_flow_top(data: dict[str, Any]) -> Any:
+    """应用流量 TOP1 的应用名；属性里给 TOP10 明细。"""
+    rows = _rows(data, "app_flow")
+    if not rows:
+        return None
+    ranked = sorted(
+        rows,
+        key=lambda r: float(r.get("total") or r.get("download") or 0),
+        reverse=True,
+    )
+    return ranked[0].get("appname") or ranked[0].get("name")
+
+
+def _app_flow_attrs(data: dict[str, Any]) -> dict[str, Any]:
+    rows = _rows(data, "app_flow")
+    if not rows:
+        return {}
+    ranked = sorted(
+        rows,
+        key=lambda r: float(r.get("total") or r.get("download") or 0),
+        reverse=True,
+    )[:10]
+    top: dict[str, Any] = {}
+    for row in ranked:
+        name = row.get("appname") or row.get("name")
+        if name and name not in top:
+            top[name] = {
+                "total_bytes": row.get("total"),
+                "down_bytes": row.get("total_down"),
+                "up_bytes": row.get("total_up"),
+            }
+    return {"top_apps": top} if top else {}
+
+
+def _terminal_type_count(data: dict[str, Any]) -> Any:
+    """终端类型数量；属性里给各类型终端数与今日流量。"""
+    rows = _rows(data, "terminal_stats")
+    return len(rows) if rows else None
+
+
+def _terminal_attrs(data: dict[str, Any]) -> dict[str, Any]:
+    rows = _rows(data, "terminal_stats")
+    if not rows:
+        return {}
+    by_type: dict[str, int] = {}
+    today_total = 0
+    for row in rows:
+        kind = str(row.get("client_type") or row.get("device_type") or "未知")
+        by_type[kind] = by_type.get(kind, 0) + 1
+        try:
+            today_total += float(row.get("today_total") or 0)
+        except (TypeError, ValueError):
+            pass
+    return compact(
+        {
+            "terminal_total": len(rows),
+            "by_type": by_type,
+            "today_total_bytes": int(today_total) if today_total else None,
+        }
+    )
+
+
+def _dhcp6_count(data: dict[str, Any]) -> Any:
+    """IPv6 租约数：优先取 total 字段，否则数记录条数。"""
+    raw = data.get("dhcp6") if isinstance(data, dict) else None
+    if isinstance(raw, dict):
+        for key in ("total", "client_total", "lease_total"):
+            total = raw.get(key)
+            if total is not None:
+                try:
+                    return int(total)
+                except (TypeError, ValueError):
+                    pass
+    rows = _rows(data, "dhcp6")
+    return len(rows) if rows else None
 
 
 def _speedtest_field(data: dict[str, Any], field: str) -> Any:
@@ -284,7 +383,7 @@ GLOBAL_SENSORS: Final = (
     IkuaiSensorDescription(
         key="global_connections",
         translation_key="global_connections",
-        icon="mdi:lan-variant",
+        icon="mdi:lan-connect",
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda d: (d.get("global_stream") or {}).get("connect_num"),
     ),
@@ -293,9 +392,11 @@ GLOBAL_SENSORS: Final = (
         translation_key="global_download",
         icon="mdi:download-network",
         device_class=SensorDeviceClass.DATA_RATE,
-        native_unit_of_measurement=UnitOfDataRate.KILOBYTES_PER_SECOND,
+        # iKuai stream 的 upload/download 原始单位是 B/s；显示层换算成 KB/s
+        native_unit_of_measurement=UnitOfDataRate.BYTES_PER_SECOND,
+        suggested_unit_of_measurement=UnitOfDataRate.MEGABYTES_PER_SECOND,
         state_class=SensorStateClass.MEASUREMENT,
-        suggested_display_precision=1,
+        suggested_display_precision=2,
         value_fn=lambda d: (d.get("global_stream") or {}).get("download"),
     ),
     IkuaiSensorDescription(
@@ -303,9 +404,10 @@ GLOBAL_SENSORS: Final = (
         translation_key="global_upload",
         icon="mdi:upload-network",
         device_class=SensorDeviceClass.DATA_RATE,
-        native_unit_of_measurement=UnitOfDataRate.KILOBYTES_PER_SECOND,
+        native_unit_of_measurement=UnitOfDataRate.BYTES_PER_SECOND,
+        suggested_unit_of_measurement=UnitOfDataRate.MEGABYTES_PER_SECOND,
         state_class=SensorStateClass.MEASUREMENT,
-        suggested_display_precision=1,
+        suggested_display_precision=2,
         value_fn=lambda d: (d.get("global_stream") or {}).get("upload"),
     ),
     IkuaiSensorDescription(
@@ -314,7 +416,10 @@ GLOBAL_SENSORS: Final = (
         icon="mdi:download-outline",
         device_class=SensorDeviceClass.DATA_SIZE,
         native_unit_of_measurement=UnitOfInformation.BYTES,
+        # 累计流量按字节透传，显示层换算成 GB
+        suggested_unit_of_measurement=UnitOfInformation.GIGABYTES,
         state_class=SensorStateClass.TOTAL,
+        suggested_display_precision=2,
         value_fn=lambda d: (d.get("global_stream") or {}).get("total_down"),
     ),
     IkuaiSensorDescription(
@@ -323,7 +428,9 @@ GLOBAL_SENSORS: Final = (
         icon="mdi:upload-network",
         device_class=SensorDeviceClass.DATA_SIZE,
         native_unit_of_measurement=UnitOfInformation.BYTES,
+        suggested_unit_of_measurement=UnitOfInformation.GIGABYTES,
         state_class=SensorStateClass.TOTAL,
+        suggested_display_precision=2,
         value_fn=lambda d: (d.get("global_stream") or {}).get("total_up"),
     ),
     IkuaiSensorDescription(
@@ -344,6 +451,30 @@ GLOBAL_SENSORS: Final = (
         suggested_display_precision=2,
         value_fn=lambda d: _speedtest_field(d, "download"),
         attr_fn=_speedtest_attrs,
+    ),
+    # 第一梯队：应用流量 TOP / 终端类型统计 / IPv6 租约数
+    IkuaiSensorDescription(
+        key="app_flow_top",
+        translation_key="app_flow_top",
+        icon="mdi:chart-line",
+        value_fn=_app_flow_top,
+        attr_fn=_app_flow_attrs,
+    ),
+    IkuaiSensorDescription(
+        key="terminal_types",
+        translation_key="terminal_types",
+        icon="mdi:devices",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=_terminal_type_count,
+        attr_fn=_terminal_attrs,
+    ),
+    IkuaiSensorDescription(
+        key="dhcp6_leases",
+        translation_key="dhcp6_leases",
+        icon="mdi:ip-network-outline",
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement="条",
+        value_fn=_dhcp6_count,
     ),
 )
 
@@ -575,6 +706,8 @@ async def async_setup_entry(
     for desc in GLOBAL_SENSORS:
         if desc.key == "warnings":
             entities.append(IkuaiNetworkSensor(coordinator, desc))
+        elif desc.key in ("speedtest_download", "app_flow_top", "terminal_types", "dhcp6_leases"):
+            entities.append(IkuaiExtensionSensor(coordinator, desc))
         else:
             entities.append(IkuaiSystemSensor(coordinator, desc))
 
@@ -668,6 +801,26 @@ class IkuaiSystemSensor(IkuaiEntity, SensorEntity):
 
     def __init__(self, coordinator: IkuaiCoordinator, desc: IkuaiSensorDescription) -> None:
         super().__init__(coordinator, main_device(coordinator), desc.key)
+        self.entity_description = desc
+
+    @property
+    def native_value(self) -> Any:
+        return self.entity_description.value_fn(self.coordinator.data)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        if not self.entity_description.attr_fn:
+            return None
+        return self.entity_description.attr_fn(self.coordinator.data)
+
+
+class IkuaiExtensionSensor(IkuaiEntity, SensorEntity):
+    """扩展服务分组：密码档 V4 增值能力（测速等）。"""
+
+    entity_description: IkuaiSensorDescription
+
+    def __init__(self, coordinator: IkuaiCoordinator, desc: IkuaiSensorDescription) -> None:
+        super().__init__(coordinator, extension_device(coordinator), f"ext_{desc.key}")
         self.entity_description = desc
 
     @property
