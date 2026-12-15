@@ -1,0 +1,40 @@
+name: Fix CHANGELOG formatting
+
+# 一次性修复：上次推送 CHANGELOG 时换行被写成字面 \n，用下载的原始文件覆盖。
+# 完成后本工作流自删。
+on:
+  push:
+    paths: [".github/workflows/fix-changelog.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Restore CHANGELOG.md
+        env:
+          FILE_URL: https://api-athena.xfinfr.com/connector/api/files/71de8f83a1268e4363f96fc407aa032a.md
+        run: |
+          set -euo pipefail
+          curl -fsSL "$FILE_URL" -o CHANGELOG.md
+          echo "CHANGELOG bytes: $(wc -c < CHANGELOG.md), lines: $(wc -l < CHANGELOG.md)"
+      - name: Commit fix
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add CHANGELOG.md
+          if git diff --cached --quiet; then
+            echo "Nothing to commit."
+          else
+            git commit -m "docs(changelog): 修复换行格式（上次推送被写成字面转义）"
+            git push
+          fi
+      - name: Remove this workflow
+        run: |
+          git rm -f .github/workflows/fix-changelog.yml
+          git commit -m "chore: remove fix-changelog workflow"
+          git push
