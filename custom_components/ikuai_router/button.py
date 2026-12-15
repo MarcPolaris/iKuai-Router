@@ -195,14 +195,28 @@ class IkuaiButton(IkuaiEntity, ButtonEntity):
             self.hass.async_create_task(self._delayed_refresh())
 
     async def _start_speedtest(self) -> None:
-        """发起线路测速：优先上次测的口，否则测全部已配置 WAN 口。"""
+        """发起线路测速：优先挑有 IP、非异常的 WAN 口，避免落到坏口。"""
         legacy = self.coordinator.legacy
         assert legacy is not None
-        task = (self.coordinator.data.get("speedtest") or {}).get("task")
-        wans = sorted(self.coordinator.data.get("configured_wans") or ())
-        target = task or ",".join(wans)
+        spd = self.coordinator.data.get("speedtest") or {}
+        # 上次测速详情里每个 WAN 口带 ip/status，只挑真正能上网的口：
+        #   status='-4' 是接口异常、ip 为空的是未插线；测这些口永远出不了结果。
+        rows = spd.get("data") if isinstance(spd, dict) else None
+        healthy: list[str] = []
+        if isinstance(rows, dict):
+            for name, row in rows.items():
+                if not isinstance(row, dict):
+                    continue
+                ip = str(row.get("ip") or "").strip()
+                if ip and ip != "0.0.0.0" and str(row.get("status") or "") != "-4":
+                    healthy.append(name)
+        if not healthy:
+            # 没有测速详情时回退到已配置 WAN 口
+            healthy = sorted(self.coordinator.data.get("configured_wans") or ())
+        target = ",".join(healthy)
         if not target:
-            raise HomeAssistantError("未找到已配置的 WAN 口，无法发起测速")
+            raise HomeAssistantError("未找到可用的 WAN 口，无法发起测速")
+        LOGGER.debug("iKuai 线路测速目标 WAN 口: %s", target)
         await legacy.async_speedtest_start(target)
 
     async def _notify(self, message: str) -> None:

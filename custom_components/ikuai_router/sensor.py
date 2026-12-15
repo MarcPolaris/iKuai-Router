@@ -126,18 +126,21 @@ def _terminal_attrs(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _dhcp6_count(data: dict[str, Any]) -> Any:
-    """IPv6 租约数：优先取 total 字段，否则数记录条数。"""
+    """IPv6 租约数：接口有响应但列表为空 = 0 条；完全无响应才 unknown。"""
     raw = data.get("dhcp6") if isinstance(data, dict) else None
-    if isinstance(raw, dict):
-        for key in ("total", "client_total", "lease_total"):
-            total = raw.get(key)
-            if total is not None:
-                try:
-                    return int(total)
-                except (TypeError, ValueError):
-                    pass
+    if not isinstance(raw, dict) or not raw:
+        # 老固件/令牌档根本没这个端点，才降级为 unknown
+        return None
+    for key in ("total", "client_total", "lease_total"):
+        total = raw.get(key)
+        if total is not None:
+            try:
+                return int(total)
+            except (TypeError, ValueError):
+                pass
     rows = _rows(data, "dhcp6")
-    return len(rows) if rows else None
+    # 接口正常返回（哪怕空列表）就报具体条数，别让"没开 IPv6"显示成 unknown
+    return len(rows)
 
 
 def _speedtest_field(data: dict[str, Any], field: str) -> Any:

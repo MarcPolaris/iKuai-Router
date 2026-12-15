@@ -228,7 +228,8 @@ token-only auth these stay unavailable without affecting anything else:
 
 Global connections, global upload/download rate, cumulative upload/download
 traffic, warning count. Recent speedtest download (per-WAN results in
-attributes) plus a "Start speedtest" button. Top app by traffic (Top 10 in
+attributes) plus a "Start speedtest" button (auto-picks a WAN port that has an
+IP and is healthy, skipping unplugged/faulty ports). Top app by traffic (Top 10 in
 attributes), terminal type count (per-type counts and today's traffic in
 attributes), IPv6 lease count. One link binary sensor per physical port
 (eth0/eth1/…, with speed/duplex/MAC in attributes).
