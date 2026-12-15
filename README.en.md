@@ -181,32 +181,31 @@ Entities are grouped under one hub device plus a few sub-devices, linked with
 `via_device`. Counts below are from the reference setup (2 WAN, 1 LAN, 1 disk,
 no wireless).
 
-#### System overview (hub device — router)
+#### System overview (hub device — router, mirrors the web dashboard)
 
-Router overview only.
+**Health score** (0-100: memory×0.4 + CPU×0.3, minus penalties for log disk /
+WAN outage; attributes include the deduction detail and full firmware info from
+the web `sysstat` card). Uptime, online clients, connection count,
+upload/download speed, WAN IP, today's traffic (attributes carry the
+**TOP20 terminal traffic ranking**, matching the web dashboard card).
 
 #### Monitoring center
 
-Load & traffic: CPU usage, memory usage, uptime, connection count, upload and
-download speed, total upload/download, online clients, today's traffic.
+Load & traffic: CPU usage, memory usage, total upload/download.
 Global: connections, upload/download rate, cumulative upload/download.
-Behavior insight: top app by traffic (Top 10 in attributes), today's connections.
+Behavior insight: top app by traffic (attributes carry the **10-category app
+traffic distribution**, matching the web "app/protocol ranking" card),
+today's connections.
 Binary sensors: high CPU load, high memory usage. Events: client presence.
 
 #### Network configuration
 
 DHCP service (enabled server count; leases and static bindings in attributes),
-IPv6 leases, DHCP static binding count, static routes, route table entries, WAN IP.
+IPv6 leases, DHCP static binding count, static routes, route table entries.
 Per interface: up/down rate, total up/down, connection count and IPv4 address;
 each WAN also gets a connectivity binary sensor and an uptime sensor.
 WAN reconnect buttons and one link binary sensor per physical port.
-
-> Entities for backup WANs are **disabled by default** — only the link-status
-> sensor is exposed to keep the entity list readable.
-
-#### Wireless management
-
-Online AP count (only when wireless is supported).
+Online AP count (only on devices with wireless APs).
 
 #### Policy Center
 
@@ -233,14 +232,10 @@ Recent speedtest download (per-WAN results in attributes) plus a "Start
 speedtest" button (auto-picks a healthy WAN port with an IP). SNMP service
 status and watchdog status.
 
-#### Log & alerts
+#### Logs & notifications
 
 Warning count, log stats (system log count; dial/terminal log counts and latest
-entries in attributes).
-
-#### Messages
-
-Message center events.
+entries in attributes), message center events.
 
 #### Client monitor (only when clients are tracked)
 

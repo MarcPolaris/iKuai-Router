@@ -248,7 +248,7 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     (
                         lan_res, warn_res, spd_res,
                         flow_res, term_res, dhcp6_res,
-                        hw_res, extras_res,
+                        hw_res, extras_res, home_res,
                     ) = await asyncio.gather(
                         self.legacy.get_lan_overview(),
                         self.legacy.get_warnings(),
@@ -258,6 +258,7 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         self.legacy.get_dhcp6_leases(),
                         self.legacy.get_hardware_info(),
                         self.legacy.get_v4_extras(),
+                        self.legacy.get_homepage(),
                         return_exceptions=True,
                     )
                     for name, val in (
@@ -272,6 +273,9 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     if isinstance(extras_res, IkuaiLegacyAuthError):
                         raise IkuaiAuthError(str(extras_res)) from extras_res
                     frag["system"]["extras"] = extras_res if isinstance(extras_res, dict) else {}
+                    if isinstance(home_res, IkuaiLegacyAuthError):
+                        raise IkuaiAuthError(str(home_res)) from home_res
+                    frag["system"]["homepage"] = home_res if isinstance(home_res, dict) else {}
 
             # ---- clients 档（终端/流量/DHCP/在线记录）----
             if self._tier_due("clients", self.clients_interval):
@@ -365,6 +369,7 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # Web 4.0 增值端点（老固件/令牌档为空，实体安全降级）
             "hardware": {},
             "extras": {},
+            "homepage": {},
         }
 
         data["interfaces"] = self._parse_interfaces(iface_res, v6_res)
@@ -405,6 +410,8 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         hw = system.get("hardware") or {}
         data["hardware"] = (hw.get("hardwareinfo") if isinstance(hw, dict) else None) or {}
         data["extras"] = system.get("extras") or {}
+        # Web 首页大盘（homepage）：sysstat/terminal/app_flow 原样留给实体解析
+        data["homepage"] = system.get("homepage") or {}
 
         online_map = self._parse_clients(clients_res)
         data["clients_online"] = online_map
@@ -997,22 +1004,31 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         看到两个开关变灰，永远不会被提示重新登录。
         """
         assert self.legacy is not None
-        arp, stream = await asyncio.gather(
+        arp, stream, upnp = await asyncio.gather(
             self.legacy.get_arp_options(),
             self.legacy.get_stream_control(),
+            self.legacy.get_upnp_config(),
             return_exceptions=True,
         )
-        for item in (arp, stream):
+        for item in (arp, stream, upnp):
             if isinstance(item, IkuaiLegacyAuthError):
                 raise ConfigEntryAuthFailed(f"iKuai 传统接口凭据失效: {item}") from item
-        return {
+        upnp_row = (
+            ((upnp.get("data") or [{}])[0] if isinstance(upnp, dict) else {}) or {}
+        )
+        legacy_state = {
             "arp_filter": None
             if isinstance(arp, Exception) or not arp
             else _to_int(arp.get("arp_filter")) == 1,
             "stream_control": None
             if isinstance(stream, Exception) or not stream
             else _to_int(stream.get("stream_ctl_mode")) == 1,
+            # IkuaiLegacySwitch 以 _key="upnp" 读取，键名保持一致
+            "upnp": None
+            if isinstance(upnp, Exception) or not upnp
+            else str(upnp_row.get("enabled", "")).lower() == "yes",
         }
+        return legacy_state
 
     # ------------------------------------------------------------------ 辅助
     @property

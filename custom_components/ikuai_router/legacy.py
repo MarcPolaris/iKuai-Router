@@ -416,6 +416,20 @@ class IkuaiLegacyClient:
     async def set_stream_control(self, enabled: bool) -> None:
         await self.async_call("stream_control", "seting", {"stream_ctl_mode": 1 if enabled else 0})
 
+    async def get_upnp_config(self) -> dict[str, Any]:
+        """UPnP 服务配置（``upnpd``，enabled 为 yes/no）。"""
+        return await self.async_call("upnpd", "show", {})
+
+    async def set_upnp(self, enabled: bool) -> None:
+        """切换 UPnP 服务总开关：整行读出改 enabled 后回存。"""
+        res = await self.async_call("upnpd", "show", {})
+        rows = (res or {}).get("data") if isinstance(res, dict) else None
+        if not rows:
+            raise IkuaiLegacyError("upnpd 配置为空，无法切换 UPnP 开关")
+        row = dict(rows[0])
+        row["enabled"] = "yes" if enabled else "no"
+        await self.async_call("upnpd", "save", row)
+
     # ================================================================ 系统维护
     async def get_backup(self) -> dict[str, Any]:
         return await self.async_call("backup", "show", {"TYPE": "backup_info"})
@@ -513,6 +527,35 @@ class IkuaiLegacyClient:
     async def get_dhcp6_leases(self) -> dict[str, Any]:
         """IPv6 租约列表（V4 ``dhcp6_lease/client_list``）。"""
         return await self.async_call("dhcp6_lease", "show", {"TYPE": "client_list"})
+
+    async def get_homepage(self) -> dict[str, Any]:
+        """Web 首页大盘聚合接口（V4 ``homepage``）。
+
+        三类 TYPE：sysstat=系统信息/固件详情；terminal=终端流量排行 TOP20；
+        app_flow=10 类应用流量分布。单 TYPE 失败重试 2 次（与其他端点并发时
+        偶发被路由器限流），最终仍失败降级为空 dict。
+        """
+        results: dict[str, Any] = {}
+        for ttype in ("sysstat", "terminal", "app_flow"):
+            for attempt in range(3):
+                try:
+                    res = await self.async_call(
+                        "homepage", "show", {"TYPE": ttype}
+                    )
+                    if isinstance(res, dict) and res:
+                        results[ttype] = res
+                        break
+                    # 空响应：重试（限流时路由器常回空）
+                    results[ttype] = {}
+                    if attempt == 2:
+                        LOGGER.warning("homepage TYPE=%s 空响应: %r", ttype, res)
+                except Exception as err:  # noqa: BLE001 — 单 TYPE 失败不拖垮整轮
+                    results[ttype] = {}
+                    if attempt == 2:
+                        LOGGER.warning("homepage TYPE=%s 调用失败: %r", ttype, err)
+                if attempt < 2:
+                    await asyncio.sleep(1)
+        return results
 
     async def get_hardware_info(self) -> dict[str, Any]:
         """硬件规格：CPU 型号/核心/主板/内存/硬盘/PCI（V4 ``hardwareinfo``）。"""

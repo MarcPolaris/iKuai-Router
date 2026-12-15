@@ -164,7 +164,7 @@
         "name": "{iface} connection uptime"
       },
       "overview": {
-        "name": "Router overview"
+        "name": "Health score"
       },
       "global_connections": {
         "name": "Global connections"

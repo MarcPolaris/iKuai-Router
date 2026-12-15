@@ -164,7 +164,7 @@
         "name": "{iface} 连接时长"
       },
       "overview": {
-        "name": "路由器概况"
+        "name": "综合健康分"
       },
       "global_connections": {
         "name": "全局连接数"

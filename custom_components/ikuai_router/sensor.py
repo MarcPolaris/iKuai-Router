@@ -80,23 +80,69 @@ def _app_flow_top(data: dict[str, Any]) -> Any:
 
 def _app_flow_attrs(data: dict[str, Any]) -> dict[str, Any]:
     rows = _rows(data, "app_flow")
-    if not rows:
-        return {}
-    ranked = sorted(
-        rows,
-        key=lambda r: float(r.get("total") or r.get("download") or 0),
-        reverse=True,
-    )[:10]
-    top: dict[str, Any] = {}
-    for row in ranked:
-        name = row.get("appname") or row.get("name")
-        if name and name not in top:
-            top[name] = {
-                "total_bytes": row.get("total"),
-                "down_bytes": row.get("total_down"),
-                "up_bytes": row.get("total_up"),
-            }
-    return {"top_apps": top} if top else {}
+    attrs: dict[str, Any] = {}
+    if rows:
+        ranked = sorted(
+            rows,
+            key=lambda r: float(r.get("total") or r.get("download") or 0),
+            reverse=True,
+        )[:10]
+        top: dict[str, Any] = {}
+        for row in ranked:
+            name = row.get("appname") or row.get("name")
+            if name and name not in top:
+                top[name] = {
+                    "total_bytes": row.get("total"),
+                    "down_bytes": row.get("total_down"),
+                    "up_bytes": row.get("total_up"),
+                }
+        if top:
+            attrs["top_apps"] = top
+    # Web 首页「应用/协议流量排行」卡：10 类应用流量分布（homepage 接口）。
+    # 该 TYPE 响应比 sysstat/terminal 多包一层：{"app_flow": {"app_flow": [...]}}
+    cats = dig(data, "homepage", "app_flow", "app_flow")
+    if isinstance(cats, dict):
+        cats = cats.get("app_flow")
+    if isinstance(cats, list) and cats and isinstance(cats[0], dict):
+        attrs["分类分布"] = compact(cats[0])
+    return attrs
+
+
+def _traffic_today_attrs(d: dict[str, Any]) -> dict[str, Any]:
+    """今日总流量属性：汇总 + Web 首页「终端流量排行 TOP20」明细。"""
+    attrs: dict[str, Any] = {
+        "clients": d["traffic"]["client_count"],
+        "top_talker": d["traffic"]["top_name"],
+        "ranking": d["traffic"]["ranking"],
+    }
+    rows = dig(d, "homepage", "terminal", "terminal")
+    if isinstance(rows, list) and rows:
+        top20: list[Any] = []
+        for r in rows[:20]:
+            if not isinstance(r, dict):
+                continue
+            top20.append(
+                compact(
+                    {
+                        "终端": r.get("termname") or r.get("hostname") or r.get("ip_addr"),
+                        "ip": r.get("ip_addr"),
+                        "mac": r.get("mac"),
+                        "类型": r.get("client_type"),
+                        "总流量_GB": round(
+                            (float(r.get("sum_total") or 0)) / 1e9, 2
+                        ),
+                        "下行_GB": round(
+                            (float(r.get("sum_total_down") or 0)) / 1e9, 2
+                        ),
+                        "上行_GB": round(
+                            (float(r.get("sum_total_up") or 0)) / 1e9, 2
+                        ),
+                    }
+                )
+            )
+        if top20:
+            attrs["TOP20排行"] = top20
+    return attrs
 
 
 def _terminal_type_count(data: dict[str, Any]) -> Any:
@@ -371,13 +417,50 @@ def _format_duration(seconds: Any) -> str | None:
     return f"{minutes}分钟"
 
 
+def _health_score(d: dict[str, Any]) -> Any:
+    """综合健康分（0-100）：对齐 Web 首页口径，前端同款加权扣分。
+
+    内存权重 0.4、CPU 权重 0.3；日志分区 ≥85% 扣 15；WAN 有断线扣 10。
+    """
+    sysd = system(d)
+    cpu = float(sysd.get("cpu_load") or 0)
+    mem = float(sysd.get("memory_usage") or 0)
+    score = 100 - cpu * 0.3 - mem * 0.4
+    if (dig(d, "system", "log_disk", "use_percent") or 0) >= 85:
+        score -= 15
+    wan = d.get("wan") or {}
+    if wan.get("total") and (wan.get("online") or 0) < wan.get("total"):
+        score -= 10
+    return max(0, round(score))
+
+
 def _overview_attrs(d: dict[str, Any]) -> dict[str, Any]:
-    """路由器概况聚合卡：一张卡看全貌，方便仪表盘直接引用。"""
+    """综合健康分聚合卡：扣分明细 + Web 首页系统信息，一张卡看全貌。"""
     system = d.get("system", {})
     traffic = d.get("traffic", {})
     backup = d.get("backup", {})
+    cpu = float(system.get("cpu_load") or 0)
+    mem = float(system.get("memory_usage") or 0)
+    log_pct = dig(d, "system", "log_disk", "use_percent") or 0
+    wan = d.get("wan") or {}
+    deductions: dict[str, float] = {}
+    if cpu:
+        deductions["CPU使用率"] = round(cpu * 0.3, 1)
+    if mem:
+        deductions["内存使用率"] = round(mem * 0.4, 1)
+    if log_pct >= 85:
+        deductions["日志分区"] = 15
+    if wan.get("total") and (wan.get("online") or 0) < wan.get("total"):
+        deductions["WAN断线"] = 10
+    # Web 首页 sysstat：固件完整信息（homepage 接口，老固件/令牌档为空）
+    verinfo = dig(d, "homepage", "sysstat", "sysstat", "verinfo") or {}
     attrs: dict[str, Any] = {
+        "扣分明细": deductions or None,
         "固件": system.get("ver_string"),
+        "固件构建日期": verinfo.get("build_date"),
+        "架构": "-".join(x for x in (verinfo.get("arch"), verinfo.get("sysbit")) if x) or None,
+        "企业版": bool(verinfo.get("is_enterprise")) if verinfo else None,
+        "主机名": dig(d, "homepage", "sysstat", "sysstat", "hostname"),
         "运行时长_秒": system.get("uptime"),
         "CPU 使用率": system.get("cpu_load"),
         "内存": system.get("memory_detail"),
@@ -520,10 +603,9 @@ SYSTEM_SENSORS: Final = (
     IkuaiSensorDescription(
         key="overview",
         translation_key="overview",
-        icon="mdi:router-network",
+        icon="mdi:heart-pulse",
         state_class=SensorStateClass.MEASUREMENT,
-        native_unit_of_measurement="台",
-        value_fn=lambda d: system(d).get("online_users"),
+        value_fn=_health_score,
         attr_fn=_overview_attrs,
     ),
 )
@@ -761,11 +843,7 @@ NETWORK_SENSORS: Final = (
         state_class=SensorStateClass.TOTAL,
         suggested_display_precision=1,
         value_fn=lambda d: d["traffic"]["total_mb"],
-        attr_fn=lambda d: {
-            "clients": d["traffic"]["client_count"],
-            "top_talker": d["traffic"]["top_name"],
-            "ranking": d["traffic"]["ranking"],
-        },
+        attr_fn=_traffic_today_attrs,
     ),
 )
 
@@ -1071,6 +1149,9 @@ class IkuaiSystemSensor(IkuaiEntity, SensorEntity):
     def __init__(self, coordinator: IkuaiCoordinator, desc: IkuaiSensorDescription) -> None:
         super().__init__(coordinator, device_for_key(coordinator, desc.key, "main"), desc.key)
         self.entity_description = desc
+        if desc.icon:
+            # 显式落 _attr_icon：部分前端卡片只认状态机 icon，description icon 会漏
+            self._attr_icon = desc.icon
         if desc.unrecorded:
             # HA: 属性不进 recorder，避免大明细撑爆历史库（状态机/卡片可读）
             self._unrecorded_attributes = frozenset({"*"})

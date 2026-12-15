@@ -26,6 +26,7 @@ async def async_setup_entry(
             [
                 IkuaiLegacySwitch(coordinator, "arp_filter"),
                 IkuaiLegacySwitch(coordinator, "stream_control"),
+                IkuaiLegacySwitch(coordinator, "upnp"),
             ]
         )
 
@@ -118,6 +119,7 @@ class IkuaiLegacySwitch(IkuaiEntity, SwitchEntity):
     _META = {
         "arp_filter": {"icon": "mdi:account-lock", "name": "非绑定 MAC 禁止上网"},
         "stream_control": {"icon": "mdi:network-outline", "name": "智能流控"},
+        "upnp": {"icon": "mdi:lan-connect", "name": "UPnP 服务"},
     }
 
     def __init__(self, coordinator: IkuaiCoordinator, key: str) -> None:
@@ -153,6 +155,11 @@ class IkuaiLegacySwitch(IkuaiEntity, SwitchEntity):
             await legacy.set_arp_filter(value)
             state = await legacy.get_arp_options()
             new_value = state.get("arp_filter") == 1
+        elif self._key == "upnp":
+            await legacy.set_upnp(value)
+            cfg = await legacy.get_upnp_config()
+            row = ((cfg or {}).get("data") or [{}])[0]
+            new_value = str(row.get("enabled", "")).lower() == "yes"
         else:
             await legacy.set_stream_control(value)
             state = await legacy.get_stream_control()
