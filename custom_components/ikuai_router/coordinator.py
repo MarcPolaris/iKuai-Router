@@ -248,7 +248,7 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     (
                         lan_res, warn_res, spd_res,
                         flow_res, term_res, dhcp6_res,
-                        hw_res, extras_res, home_res,
+                        hw_res, extras_res, home_res, check_res,
                     ) = await asyncio.gather(
                         self.legacy.get_lan_overview(),
                         self.legacy.get_warnings(),
@@ -258,13 +258,15 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         self.legacy.get_dhcp6_leases(),
                         self.legacy.get_hardware_info(),
                         self.legacy.get_v4_extras(),
-                        self.legacy.get_homepage(),
+                        self.legacy.get_homepage(self._configured_wans),
+                        self.legacy.get_syscheck(),
                         return_exceptions=True,
                     )
                     for name, val in (
                         ("lan", lan_res), ("warnings", warn_res), ("speedtest", spd_res),
                         ("app_flow", flow_res), ("terminal_stats", term_res),
                         ("dhcp6", dhcp6_res), ("hardware", hw_res),
+                        ("syscheck", check_res),
                     ):
                         if isinstance(val, IkuaiLegacyAuthError):
                             # 凭据失效：让整轮抛 ConfigEntryAuthFailed 拉起重新认证
@@ -275,6 +277,9 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     frag["system"]["extras"] = extras_res if isinstance(extras_res, dict) else {}
                     if isinstance(home_res, IkuaiLegacyAuthError):
                         raise IkuaiAuthError(str(home_res)) from home_res
+                    if isinstance(home_res, Exception):
+                        # homepage 整体失败会清空首页大盘实体，必须留痕可查
+                        LOGGER.warning("iKuai homepage 聚合接口失败: %r", home_res)
                     frag["system"]["homepage"] = home_res if isinstance(home_res, dict) else {}
 
             # ---- clients 档（终端/流量/DHCP/在线记录）----
@@ -370,6 +375,7 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "hardware": {},
             "extras": {},
             "homepage": {},
+            "syscheck": {},
         }
 
         data["interfaces"] = self._parse_interfaces(iface_res, v6_res)
@@ -410,8 +416,10 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         hw = system.get("hardware") or {}
         data["hardware"] = (hw.get("hardwareinfo") if isinstance(hw, dict) else None) or {}
         data["extras"] = system.get("extras") or {}
-        # Web 首页大盘（homepage）：sysstat/terminal/app_flow 原样留给实体解析
+        # Web 首页大盘（homepage）：sysstat/terminal/app_flow 等原样留给实体解析
         data["homepage"] = system.get("homepage") or {}
+        # 路由体检明细（iksyscheck），综合健康分同源
+        data["syscheck"] = system.get("syscheck") or {}
 
         online_map = self._parse_clients(clients_res)
         data["clients_online"] = online_map

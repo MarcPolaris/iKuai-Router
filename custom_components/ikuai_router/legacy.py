@@ -528,15 +528,31 @@ class IkuaiLegacyClient:
         """IPv6 租约列表（V4 ``dhcp6_lease/client_list``）。"""
         return await self.async_call("dhcp6_lease", "show", {"TYPE": "client_list"})
 
-    async def get_homepage(self) -> dict[str, Any]:
+    async def get_homepage(self, wans: list[str] | None = None) -> dict[str, Any]:
         """Web 首页大盘聚合接口（V4 ``homepage``）。
 
-        三类 TYPE：sysstat=系统信息/固件详情；terminal=终端流量排行 TOP20；
-        app_flow=10 类应用流量分布。单 TYPE 失败重试 2 次（与其他端点并发时
-        偶发被路由器限流），最终仍失败降级为空 dict。
+        TYPE 与 Web 4.0 首页卡片一一对应（均从真机前端 JS 里核实）：
+        sysstat=系统信息/固件详情；terminal=终端流量排行 TOP20；
+        app_flow=10 类应用流量分布；comprehensive_health=综合健康分
+        （路由体检结果）；connection_current=连接状态（TCP/UDP/有线/无线终端）；
+        wlan_health_overview=WLAN 健康概览（AP/无线终端）；wan_quality_history=
+        WAN 链路质量历史（时延/抖动/丢包率，按分钟采样）。
+
+        ``wan_quality_history`` 不带参数只返回默认路由 WAN 的样本，
+        这里按 ``wans`` 逐口带 ``quality_interface`` 再取一轮并合并。
+        单 TYPE 失败重试 2 次（与其他端点并发时偶发被路由器限流），
+        最终仍失败降级为空 dict。
         """
         results: dict[str, Any] = {}
-        for ttype in ("sysstat", "terminal", "app_flow"):
+        for ttype in (
+            "sysstat",
+            "terminal",
+            "app_flow",
+            "comprehensive_health",
+            "connection_current",
+            "wlan_health_overview",
+            "wan_quality_history",
+        ):
             for attempt in range(3):
                 try:
                     res = await self.async_call(
@@ -555,11 +571,62 @@ class IkuaiLegacyClient:
                         LOGGER.warning("homepage TYPE=%s 调用失败: %r", ttype, err)
                 if attempt < 2:
                     await asyncio.sleep(1)
+
+        # 链路质量逐口补齐：不带参数只有默认路由 WAN 的样本
+        # wans 可能是调用方传来的 set（configured_wans），切片前先转 list
+        wans = list(wans) if wans else []
+        if wans:
+            existing = results.get("wan_quality_history")
+            merged: list[Any] = []
+            if isinstance(existing, dict):
+                rows0 = existing.get("wan_quality_history")
+                if isinstance(rows0, list):
+                    merged = list(rows0)
+            elif isinstance(existing, list):
+                merged = list(existing)
+            seen = {
+                (r.get("interface"), r.get("timestamp"))
+                for r in merged
+                if isinstance(r, dict)
+            }
+            for wan in wans[:4]:
+                try:
+                    per = await self.async_call(
+                        "homepage",
+                        "show",
+                        {"TYPE": "wan_quality_history", "quality_interface": wan},
+                    )
+                except Exception:  # noqa: BLE001 — 单口失败不拖垮整轮
+                    per = {}
+                rows = (
+                    per.get("wan_quality_history", [])
+                    if isinstance(per, dict)
+                    else []
+                )
+                for row in rows:
+                    if not isinstance(row, dict):
+                        continue
+                    key = (row.get("interface"), row.get("timestamp"))
+                    if key not in seen:
+                        merged.append(row)
+                        seen.add(key)
+            results["wan_quality_history"] = {"wan_quality_history": merged}
         return results
 
     async def get_hardware_info(self) -> dict[str, Any]:
         """硬件规格：CPU 型号/核心/主板/内存/硬盘/PCI（V4 ``hardwareinfo``）。"""
         return await self.async_call("hardwareinfo", "show", {})
+
+    async def get_syscheck(self) -> dict[str, Any]:
+        """路由体检结果（扩展服务-工具箱-路由体检，``iksyscheck``）。
+
+        score=-1 表示从未体检或体检被清空；体检动作见 ``start_syscheck``。
+        """
+        return await self.async_call("iksyscheck", "show", {"TYPE": "data"})
+
+    async def start_syscheck(self) -> None:
+        """发起一次路由体检（等价于 Web「快速体检」按钮，约 30 秒出分）。"""
+        await self.async_call("iksyscheck", "start", {})
 
     async def get_v4_extras(self) -> dict[str, Any]:
         """Web 4.0 增值端点批量读取（只读）。

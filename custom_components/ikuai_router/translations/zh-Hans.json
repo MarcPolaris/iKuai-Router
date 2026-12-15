@@ -196,6 +196,24 @@
       "dhcp6_leases": {
         "name": "IPv6 租约数"
       },
+      "tcp_connections": {
+        "name": "TCP 连接数"
+      },
+      "udp_connections": {
+        "name": "UDP 连接数"
+      },
+      "wired_terminals": {
+        "name": "有线终端"
+      },
+      "wireless_terminals": {
+        "name": "无线终端"
+      },
+      "wlan_health": {
+        "name": "WLAN 健康概览"
+      },
+      "wan_quality": {
+        "name": "{iface} 链路质量"
+      },
       "hardware_info": {
         "name": "硬件信息"
       },
@@ -287,6 +305,9 @@
       },
       "speedtest": {
         "name": "发起线路测速"
+      },
+      "syscheck": {
+        "name": "路由体检"
       }
     },
     "event": {

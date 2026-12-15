@@ -171,8 +171,8 @@ Then open **Configure** to adjust options:
 
 All entities are grouped by device; group names align with the iKuai OS 4.0 web
 UI top-level menus (System overview / Monitoring / Network configuration /
-Wireless / Policy Center / System management / Extension services / Log & alerts /
-Messages / Client monitor). Password-auth V4 endpoints degrade to unavailable on
+Policy Center / System management / Extension services / Log & alerts /
+Client monitor). Password-auth V4 endpoints degrade to unavailable on
 older firmware or token-only setups without affecting anything else.
 
 ### Entities
@@ -183,11 +183,25 @@ no wireless).
 
 #### System overview (hub device — router, mirrors the web dashboard)
 
-**Health score** (0-100: memory×0.4 + CPU×0.3, minus penalties for log disk /
-WAN outage; attributes include the deduction detail and full firmware info from
-the web `sysstat` card). Uptime, online clients, connection count,
-upload/download speed, WAN IP, today's traffic (attributes carry the
-**TOP20 terminal traffic ranking**, matching the web dashboard card).
+**Health score** (0-100, sourced from the router health check under
+Extension services → Toolkit → Router health check, identical to what the web
+UI shows; attributes carry the last check time, abnormal count, per-item check
+detail and full firmware info from the web `sysstat` card. Shows unknown until
+a check has been run — press the "Router health check" button to score it).
+Uptime, online clients, connection count, upload/download speed, WAN IP,
+today's traffic (attributes carry the **TOP20 terminal traffic ranking**,
+matching the web dashboard card).
+Web "connection status" card: TCP connections, UDP connections, wired
+terminals, wireless terminals.
+Web "WLAN health" card: total APs (attributes carry online/offline APs,
+2.4G/5G client distribution and client health, high-interference / high-load
+APs).
+Per-WAN "link quality": live latency in ms (attributes carry jitter and packet
+loss); the number of WAN sensors follows the router configuration (only wan1
+configured → only one wan1 sensor).
+Per lan/wan interface live rate, totals, connection count, IPv4 address,
+uptime and connectivity, plus the per-WAN "reconnect" buttons (virtual ports
+such as vnet stay under Network configuration).
 
 #### Monitoring center
 
@@ -202,9 +216,9 @@ Binary sensors: high CPU load, high memory usage. Events: client presence.
 
 DHCP service (enabled server count; leases and static bindings in attributes),
 IPv6 leases, DHCP static binding count, static routes, route table entries.
-Per interface: up/down rate, total up/down, connection count and IPv4 address;
-each WAN also gets a connectivity binary sensor and an uptime sensor.
-WAN reconnect buttons and one link binary sensor per physical port.
+One link binary sensor per physical port (eth0/eth1/…, speed/duplex/MAC in
+attributes). Live rate/connections/IPv4 of virtual ports such as vnet also live
+in this group.
 Online AP count (only on devices with wireless APs).
 
 #### Policy Center
@@ -232,10 +246,11 @@ Recent speedtest download (per-WAN results in attributes) plus a "Start
 speedtest" button (auto-picks a healthy WAN port with an IP). SNMP service
 status and watchdog status.
 
-#### Logs & notifications
+#### Logs & alerts
 
 Warning count, log stats (system log count; dial/terminal log counts and latest
-entries in attributes), message center events.
+entries in attributes), message center events (mirrors the web "Logs & alerts"
+page: user/feature/system logs, message notifications and alarm info).
 
 #### Client monitor (only when clients are tracked)
 

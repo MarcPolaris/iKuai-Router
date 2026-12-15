@@ -30,7 +30,7 @@ from .entity import (
     compact,
     device_for_key,
     dig,
-    network_config_device,
+    main_device,
     system,
 )
 
@@ -147,7 +147,8 @@ class IkuaiWanConnectivitySensor(IkuaiEntity, BinarySensorEntity):
     _attr_translation_key = "wan_connectivity"
 
     def __init__(self, coordinator: IkuaiCoordinator, iface_name: str) -> None:
-        super().__init__(coordinator, network_config_device(coordinator), f"wan_conn_{iface_name}")
+        # 线路状态跟随接口实体并入「系统概览」（对齐 Web 首页接口卡片）
+        super().__init__(coordinator, main_device(coordinator), f"wan_conn_{iface_name}")
         self._iface_name = iface_name
         self._attr_translation_placeholders = {"iface": iface_name}
         self._attr_icon = "mdi:wan"

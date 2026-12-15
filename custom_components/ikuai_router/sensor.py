@@ -418,44 +418,59 @@ def _format_duration(seconds: Any) -> str | None:
 
 
 def _health_score(d: dict[str, Any]) -> Any:
-    """综合健康分（0-100）：对齐 Web 首页口径，前端同款加权扣分。
+    """综合健康分：真实来源是路由体检（扩展服务-工具箱-路由体检）。
 
-    内存权重 0.4、CPU 权重 0.3；日志分区 ≥85% 扣 15；WAN 有断线扣 10。
+    homepage comprehensive_health 的 health_score 即 Web 首页展示的分数；
+    score=-1（从未体检/已清空）→ unknown，不再用本地公式测算。
     """
-    sysd = system(d)
-    cpu = float(sysd.get("cpu_load") or 0)
-    mem = float(sysd.get("memory_usage") or 0)
-    score = 100 - cpu * 0.3 - mem * 0.4
-    if (dig(d, "system", "log_disk", "use_percent") or 0) >= 85:
-        score -= 15
-    wan = d.get("wan") or {}
-    if wan.get("total") and (wan.get("online") or 0) < wan.get("total"):
-        score -= 10
-    return max(0, round(score))
+    score = dig(d, "homepage", "comprehensive_health", "comprehensive_health", "health_score")
+    if score is None or float(score) < 0:
+        return None
+    return round(float(score))
 
 
+_SYS_CHECK_NAMES = (
+    ("disk_status", "磁盘"),
+    ("memory_status", "内存"),
+    ("internet_status", "外网线路"),
+    ("dhcp_discover_status", "DHCP 服务"),
+    ("pppoe_discover_status", "PPPoE 服务"),
+    ("arp_status", "网关冲突"),
+    ("cloud_link_status", "爱快云连接"),
+)
 def _overview_attrs(d: dict[str, Any]) -> dict[str, Any]:
-    """综合健康分聚合卡：扣分明细 + Web 首页系统信息，一张卡看全貌。"""
+    """综合健康分聚合卡：路由体检明细 + Web 首页系统信息，一张卡看全貌。"""
     system = d.get("system", {})
     traffic = d.get("traffic", {})
     backup = d.get("backup", {})
-    cpu = float(system.get("cpu_load") or 0)
-    mem = float(system.get("memory_usage") or 0)
-    log_pct = dig(d, "system", "log_disk", "use_percent") or 0
-    wan = d.get("wan") or {}
-    deductions: dict[str, float] = {}
-    if cpu:
-        deductions["CPU使用率"] = round(cpu * 0.3, 1)
-    if mem:
-        deductions["内存使用率"] = round(mem * 0.4, 1)
-    if log_pct >= 85:
-        deductions["日志分区"] = 15
-    if wan.get("total") and (wan.get("online") or 0) < wan.get("total"):
-        deductions["WAN断线"] = 10
+    check = dig(d, "homepage", "comprehensive_health", "comprehensive_health") or {}
+    raw_check = d.get("syscheck") or {}
+    # 体检各检查项状态：只展示已检的项（路由器会把历史结果清空，清空后为 -1）
+    detail: dict[str, str] = {}
+    for field, label in _SYS_CHECK_NAMES:
+        status = str(raw_check.get(field))
+        if status == "1":
+            detail[label] = "正常"
+        elif status == "0":
+            detail[label] = "异常"
+    if not detail:
+        detail = {}  # 全部待检（已清空）时省略，保留历史分数即可
+    check_time = check.get("last_check_time")
+    if check_time:
+        try:
+            check_time = datetime.fromtimestamp(int(check_time), dt_util.UTC).strftime(
+                "%Y-%m-%d %H:%M"
+            )
+        except (TypeError, ValueError, OSError, OverflowError):
+            pass
     # Web 首页 sysstat：固件完整信息（homepage 接口，老固件/令牌档为空）
     verinfo = dig(d, "homepage", "sysstat", "sysstat", "verinfo") or {}
     attrs: dict[str, Any] = {
-        "扣分明细": deductions or None,
+        "数据来源": "路由体检（扩展服务-工具箱-路由体检）",
+        "最后体检时间": check_time,
+        "异常项数": check.get("abnormal_count"),
+        "体检明细": detail or None,
+        "体检摘要": (raw_check.get("internet_res") or None),
         "固件": system.get("ver_string"),
         "固件构建日期": verinfo.get("build_date"),
         "架构": "-".join(x for x in (verinfo.get("arch"), verinfo.get("sysbit")) if x) or None,
@@ -480,6 +495,78 @@ def _overview_attrs(d: dict[str, Any]) -> dict[str, Any]:
         "接口": list(d.get("interfaces", {}).keys()),
     }
     return {k: v for k, v in attrs.items() if v is not None}
+
+
+def _conn_current(d: dict[str, Any]) -> dict[str, Any]:
+    """首页「在线连接状态」卡：连接数/TCP/UDP/有线终端/无线终端。"""
+    cur = dig(d, "homepage", "connection_current", "connection_current")
+    return cur if isinstance(cur, dict) else {}
+
+
+def _wlan_health(d: dict[str, Any]) -> dict[str, Any]:
+    """首页「WLAN 健康概览」卡：AP 总数/在线离线/无线终端健康分布。"""
+    raw = dig(d, "homepage", "wlan_health_overview", "wlan_health_overview")
+    return raw if isinstance(raw, dict) else {}
+
+
+def _wan_quality_samples(d: dict[str, Any], iface: str) -> list[dict[str, Any]]:
+    """首页「WAN 链路质量」历史采样：按时延图数据，按分钟一条。"""
+    rows = dig(d, "homepage", "wan_quality_history", "wan_quality_history")
+    if not isinstance(rows, list):
+        return []
+    return [r for r in rows if isinstance(r, dict) and r.get("interface") == iface]
+
+
+def _wan_quality_value(iface: str) -> Callable[[dict[str, Any]], Any]:
+    """指定 WAN 口的实时时延（最新采样 rtt，毫秒）。"""
+
+    def _value(d: dict[str, Any]) -> Any:
+        rows = _wan_quality_samples(d, iface)
+        if not rows:
+            return None
+        latest = max(rows, key=lambda r: float(r.get("timestamp") or 0))
+        try:
+            return round(float(latest.get("rtt")), 2)
+        except (TypeError, ValueError):
+            return None
+
+    return _value
+
+
+def _wan_quality_attrs(iface: str) -> Callable[[dict[str, Any]], dict[str, Any]]:
+    """链路质量属性：抖动/丢包率/最后采样时间/最近样本数。"""
+
+    def _attrs(d: dict[str, Any]) -> dict[str, Any]:
+        rows = _wan_quality_samples(d, iface)
+        if not rows:
+            return {}
+        latest = max(rows, key=lambda r: float(r.get("timestamp") or 0))
+        try:
+            drop = float(latest.get("drop_rate") or 0)
+            drop = round(drop * 100, 2) if drop <= 1 else drop
+        except (TypeError, ValueError):
+            drop = None
+        try:
+            ts = datetime.fromtimestamp(int(latest.get("timestamp")), dt_util.UTC).strftime(
+                "%H:%M:%S"
+            )
+        except (TypeError, ValueError, OSError, OverflowError):
+            ts = None
+        try:
+            jitter = round(float(latest.get("jitter")), 2)
+        except (TypeError, ValueError):
+            jitter = None
+        return compact(
+            {
+                "时延_毫秒": latest.get("rtt"),
+                "抖动_毫秒": jitter,
+                "丢包率_%": drop,
+                "最后采样时间": ts,
+                "最近样本数": len(rows),
+            }
+        )
+
+    return _attrs
 
 
 SYSTEM_SENSORS: Final = (
@@ -608,7 +695,78 @@ SYSTEM_SENSORS: Final = (
         value_fn=_health_score,
         attr_fn=_overview_attrs,
     ),
+    # 首页「在线连接状态」卡：TCP/UDP 连接数 + 有线/无线终端数
+    IkuaiSensorDescription(
+        key="tcp_connections",
+        translation_key="tcp_connections",
+        icon="mdi:lan-connect",
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement="个",
+        value_fn=lambda d: _to_int_none(_conn_current(d).get("tcp_connect_num")),
+    ),
+    IkuaiSensorDescription(
+        key="udp_connections",
+        translation_key="udp_connections",
+        icon="mdi:lan",
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement="个",
+        value_fn=lambda d: _to_int_none(_conn_current(d).get("udp_connect_num")),
+    ),
+    IkuaiSensorDescription(
+        key="wired_terminals",
+        translation_key="wired_terminals",
+        icon="mdi:ethernet",
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement="台",
+        value_fn=lambda d: _to_int_none(_conn_current(d).get("ip_wired")),
+    ),
+    IkuaiSensorDescription(
+        key="wireless_terminals",
+        translation_key="wireless_terminals",
+        icon="mdi:access-point-network",
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement="台",
+        value_fn=lambda d: _to_int_none(_conn_current(d).get("ip_wireless")),
+    ),
+    # 首页「WLAN 健康概览」卡：AP 总数 + 无线终端健康分布
+    IkuaiSensorDescription(
+        key="wlan_health",
+        translation_key="wlan_health",
+        icon="mdi:wifi-star",
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement="台",
+        value_fn=lambda d: _to_int_none(_wlan_health(d).get("ap_count")),
+        attr_fn=lambda d: _wlan_health_attrs(d),
+    ),
 )
+
+
+def _to_int_none(value: Any) -> Any:
+    try:
+        return int(float(value)) if value not in (None, "", "--") else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _wlan_health_attrs(d: dict[str, Any]) -> dict[str, Any]:
+    raw = _wlan_health(d)
+    if not raw:
+        return {}
+    return compact(
+        {
+            "AP总数": raw.get("ap_count"),
+            "AP在线": raw.get("ap_online"),
+            "AP离线": raw.get("ap_offline"),
+            "在线终端": raw.get("clt_count"),
+            "2.4G终端": raw.get("clt_count_2g"),
+            "5G终端": raw.get("clt_count_5g"),
+            "健康良好": raw.get("clt_health_good"),
+            "健康一般": raw.get("clt_health_normal"),
+            "健康较差": raw.get("clt_health_poor"),
+            "高干扰AP": raw.get("high_interference_ap"),
+            "高负载AP": raw.get("high_load_ap"),
+        }
+    )
 
 WIRELESS_SENSORS: Final = (
     IkuaiSensorDescription(
@@ -1083,6 +1241,9 @@ async def async_setup_entry(
                 entities.append(
                     IkuaiInterfaceSensor(coordinator, desc, name, name == first_wan)
                 )
+            # WAN 链路质量（时延/抖动/丢包率）：每个已配置 WAN 口一个，动态跟随
+            if name in configured_wans or name == first_wan:
+                entities.append(IkuaiWanQualitySensor(coordinator, name))
         if iface.get("is_wan") and iface.get("has_v6"):
             for desc in WAN_V6_SENSORS:
                 entities.append(IkuaiInterfaceSensor(coordinator, desc, name, name == first_wan))
@@ -1240,7 +1401,13 @@ class IkuaiInterfaceSensor(IkuaiEntity, SensorEntity):
         iface_name: str,
         enabled_default: bool,
     ) -> None:
-        super().__init__(coordinator, network_config_device(coordinator), f"iface_{iface_name}_{desc.key}")
+        # lan/wan 口实体归「系统概览」（对齐 Web 首页接口卡片），
+        # vnet 等虚拟口留在「网络配置」
+        if iface_name.startswith(("lan", "wan")):
+            device = main_device(coordinator)
+        else:
+            device = network_config_device(coordinator)
+        super().__init__(coordinator, device, f"iface_{iface_name}_{desc.key}")
         self.entity_description = desc
         self._iface_name = iface_name
         self._attr_translation_placeholders = {"iface": iface_name}
@@ -1284,6 +1451,29 @@ class IkuaiInterfaceSensor(IkuaiEntity, SensorEntity):
         if self.entity_description.key == "download":
             return {"dropped_down": iface.get("downdropped")}
         return None
+
+
+class IkuaiWanQualitySensor(IkuaiEntity, SensorEntity):
+    """WAN 链路质量：实时时延（毫秒），属性带抖动/丢包率（首页同源数据）。"""
+
+    _attr_icon = "mdi:pulse"
+
+    def __init__(self, coordinator: IkuaiCoordinator, iface_name: str) -> None:
+        super().__init__(coordinator, main_device(coordinator), f"wan_quality_{iface_name}")
+        self._iface_name = iface_name
+        self._attr_translation_key = "wan_quality"
+        self._attr_translation_placeholders = {"iface": iface_name}
+        self._attr_native_unit_of_measurement = "ms"
+        self._attr_state_class = SensorStateClass.MEASUREMENT
+        self._attr_suggested_display_precision = 2
+
+    @property
+    def native_value(self) -> Any:
+        return _wan_quality_value(self._iface_name)(self.coordinator.data)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        return _wan_quality_attrs(self._iface_name)(self.coordinator.data)
 
 
 class IkuaiDiskSensor(IkuaiEntity, SensorEntity):

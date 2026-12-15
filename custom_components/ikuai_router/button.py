@@ -21,7 +21,7 @@ from .coordinator import IkuaiCoordinator, normalize_mac
 from .entity import (
     IkuaiEntity,
     device_for_key,
-    network_config_device,
+    main_device,
     security_device,
 )
 from .services import BLOCK_COMMENT, BLOCK_TAG_PREFIX, block_tagname
@@ -78,6 +78,16 @@ BUTTONS: Final = (
         needs_legacy=True,
         action="speedtest",
         notify="已发起线路测速，完成后结果将更新到测速传感器。",
+    ),
+    IkuaiButtonDescription(
+        # 路由体检（扩展服务-工具箱-路由体检）：等价 Web「快速体检」，
+        # 约 30 秒后出分，综合健康分传感器随之更新。
+        key="syscheck",
+        translation_key="syscheck",
+        icon="mdi:stethoscope",
+        needs_legacy=True,
+        action="syscheck",
+        notify="已发起路由体检，约 30 秒后出分，综合健康分将自动更新。",
     ),
 )
 
@@ -164,6 +174,8 @@ class IkuaiButton(IkuaiEntity, ButtonEntity):
                 await api.start_upgrade()
             elif action == "speedtest":
                 await self._start_speedtest()
+            elif action == "syscheck":
+                await self._start_syscheck()
         except IkuaiPermissionError as err:
             # 令牌是有效的，只是路由器那边没给这个账号开权限，别当成"令牌失效"吓人
             LOGGER.warning("iKuai 按钮 %s 被路由器拒绝（权限不足）: %s", action, err)
@@ -187,6 +199,14 @@ class IkuaiButton(IkuaiEntity, ButtonEntity):
 
         if action in ("check_upgrade", "backup", "start_upgrade", "speedtest"):
             self.hass.async_create_task(self._delayed_refresh())
+
+    async def _start_syscheck(self) -> None:
+        """发起路由体检：立即刷一次（体检中），出分后再刷一次（约 30 秒）。"""
+        legacy = self.coordinator.legacy
+        assert legacy is not None
+        await legacy.start_syscheck()
+        self.hass.async_create_task(self._delayed_refresh())
+        self.hass.async_create_task(self._delayed_refresh(30))
 
     async def _start_speedtest(self) -> None:
         """发起线路测速：优先挑有 IP、非异常的 WAN 口，避免落到坏口。"""
@@ -246,8 +266,8 @@ class IkuaiButton(IkuaiEntity, ButtonEntity):
             }
         )
 
-    async def _delayed_refresh(self) -> None:
-        await asyncio.sleep(3)
+    async def _delayed_refresh(self, delay: float = 3) -> None:
+        await asyncio.sleep(delay)
         await self.coordinator.async_request_refresh()
 
 
@@ -318,7 +338,8 @@ class IkuaiWanReconnectButton(IkuaiEntity, ButtonEntity):
     """对指定 WAN 口发起 PPPoE 重拨（跟随路由器 WAN 配置动态增删）。"""
 
     def __init__(self, coordinator: IkuaiCoordinator, iface_name: str, uid: str) -> None:
-        super().__init__(coordinator, network_config_device(coordinator), f"reconnect_{iface_name}")
+        # 重拨按钮跟随接口实体并入「系统概览」（对齐 Web 首页重拨入口）
+        super().__init__(coordinator, main_device(coordinator), f"reconnect_{iface_name}")
         self._attr_unique_id = uid
         self._iface_name = iface_name
         self._attr_translation_key = "reconnect_wan"

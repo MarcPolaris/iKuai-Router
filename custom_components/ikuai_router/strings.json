@@ -196,6 +196,24 @@
       "dhcp6_leases": {
         "name": "IPv6 leases"
       },
+      "tcp_connections": {
+        "name": "TCP connections"
+      },
+      "udp_connections": {
+        "name": "UDP connections"
+      },
+      "wired_terminals": {
+        "name": "Wired terminals"
+      },
+      "wireless_terminals": {
+        "name": "Wireless terminals"
+      },
+      "wlan_health": {
+        "name": "WLAN health overview"
+      },
+      "wan_quality": {
+        "name": "{iface} link quality"
+      },
       "hardware_info": {
         "name": "Hardware info"
       },
@@ -287,6 +305,9 @@
       },
       "speedtest": {
         "name": "Start speedtest"
+      },
+      "syscheck": {
+        "name": "Router health check"
       }
     },
     "event": {

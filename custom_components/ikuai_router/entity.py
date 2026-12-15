@@ -134,12 +134,12 @@ def network_config_device(coordinator: IkuaiCoordinator) -> DeviceInfo:
 
 
 def log_device(coordinator: IkuaiCoordinator) -> DeviceInfo:
-    """日志与通知：告警数量/各日志统计/消息中心（对齐 Web 4.0）。"""
+    """日志告警：用户/功能/系统日志、消息通知、告警信息（对齐 Web 4.0）。"""
     return DeviceInfo(
         identifiers={(DOMAIN, f"{coordinator.gwid}_log")},
-        name="日志与通知",
+        name="日志告警",
         manufacturer="iKuai",
-        model="Logs & Notifications",
+        model="Logs & Alarms",
         via_device_id=coordinator.hub_device_id,
     )
 
@@ -147,9 +147,13 @@ def log_device(coordinator: IkuaiCoordinator) -> DeviceInfo:
 # 集中式分组路由：key → 分组名。实体 unique_id 不变，仅 device_info 改归属。
 _GROUP_OF_KEY: dict[str, str] = {
     # 系统概览（hub，对齐 Web 首页大盘）：运行时长/在线终端/连接数/速率/WAN IP/今日流量
+    # + 首页卡片：TCP/UDP 连接数、有线/无线终端、WLAN 健康概览、路由体检
     "uptime": "main", "online_users": "main", "connection_count": "main",
     "upload_speed": "main", "download_speed": "main", "wan_ip": "main",
     "traffic_today": "main",
+    "tcp_connections": "main", "udp_connections": "main",
+    "wired_terminals": "main", "wireless_terminals": "main",
+    "wlan_health": "main", "wan_quality": "main", "syscheck": "main",
     # 监控中心（负载 / 全局流量 / 终端行为）
     "cpu_load": "monitoring", "memory_usage": "monitoring",
     "total_upload": "monitoring",
@@ -163,7 +167,7 @@ _GROUP_OF_KEY: dict[str, str] = {
     "dhcp_overview": "network_config",
     "static_route_count": "network_config", "route_table_count": "network_config",
     "ap_online": "network_config",
-    # 日志与通知
+    # 日志告警（消息通知/系统日志/告警信息都在这里面）
     "warnings": "log", "log_stats": "log", "message_center": "log",
     # 策略中心
     "terminal_types": "security", "rule_stats": "security",
@@ -180,8 +184,8 @@ _GROUP_OF_KEY: dict[str, str] = {
     # 扩展服务
     "snmp_status": "extension", "watchdog_status": "extension",
     "speedtest_download": "extension", "speedtest": "extension",
-    # 网络配置（接口/线路）
-    "reconnect_wan": "network_config", "wan_connectivity": "network_config",
+    # 系统概览（首页接口卡片：线路状态/重拨跟随接口实体并入概览）
+    "reconnect_wan": "main", "wan_connectivity": "main",
     "port_link": "network_config",
     # 策略中心（MAC/ACL）
     "mac_block": "security", "mac_unblock": "security",
