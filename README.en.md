@@ -169,8 +169,11 @@ Then open **Configure** to adjust options:
 | CPU / memory / disk thresholds | 85 / 90 / 90 % | Drives the corresponding binary sensors |
 | Enable legacy API | off | Upgrade a token-only setup to full read/write by adding the admin username and password |
 
-All entities are grouped by device; group names align with the iKuai web UI
-top-level menus (系统概览 / 网络接口 / 策略中心 / 系统管理 / 终端监控).
+All entities are grouped by device; group names align with the iKuai OS 4.0 web
+UI top-level menus (System overview / Monitoring / Network configuration /
+Wireless / Policy Center / System management / Extension services / Log & alerts /
+Messages / Client monitor). Password-auth V4 endpoints degrade to unavailable on
+older firmware or token-only setups without affecting anything else.
 
 ### Entities
 
@@ -180,66 +183,71 @@ no wireless).
 
 #### System overview (hub device — router)
 
-CPU usage, memory usage, uptime, online clients, connection count, upload and
-download speed, total upload / download, WAN IP.
+Router overview only.
 
-Binary sensors: high CPU load, high memory usage, low log storage.
+#### Monitoring center
 
-Events: client presence (online / offline), system log, DDNS log, wireless log,
-message center.
+Load & traffic: CPU usage, memory usage, uptime, connection count, upload and
+download speed, total upload/download, online clients, today's traffic.
+Global: connections, upload/download rate, cumulative upload/download.
+Behavior insight: top app by traffic (Top 10 in attributes), today's connections.
+Binary sensors: high CPU load, high memory usage. Events: client presence.
 
-#### Network interfaces (`via_device` → router)
+#### Network configuration
 
-For every interface: up/down rate, total up/down, connection count and IPv4
-address. Each WAN also gets a **connectivity** binary sensor and an **uptime**
-sensor, so a dropped line shows up immediately.
-Also includes the **DHCP static binding count** (web: Network Settings → DHCP
-service → static assignments) and one **WAN reconnect** button per WAN.
+DHCP service (enabled server count; leases and static bindings in attributes),
+IPv6 leases, DHCP static binding count, static routes, route table entries, WAN IP.
+Per interface: up/down rate, total up/down, connection count and IPv4 address;
+each WAN also gets a connectivity binary sensor and an uptime sensor.
+WAN reconnect buttons and one link binary sensor per physical port.
 
 > Entities for backup WANs are **disabled by default** — only the link-status
 > sensor is exposed to keep the entity list readable.
 
+#### Wireless management
+
+Online AP count (only when wireless is supported).
+
 #### Policy Center
 
-Aligned with the iKuai web "Policy Center": global MAC access-control mode
-(blacklist/whitelist select) and one switch per MAC rule. Switches are added and
-removed automatically when you edit rules on the router.
-"Block unbound MACs" and "smart stream control" map to the settings in the web
-"Policy Center → ARP protection → ARP binding" page.
-
-Also includes "Block MACs from input" / "Delete MACs from input" buttons paired
-with the MAC input entity: type a MAC, press Block; to unblock, just switch the
-corresponding rule off — the delete button only removes rules for the typed MACs.
+Global MAC access-control mode (blacklist/whitelist select) and one switch per
+MAC rule, added/removed automatically when you edit rules on the router.
+"Block unbound MACs" and "smart stream control" map to the web "Policy Center →
+ARP protection → ARP binding" page.
+Terminal type count, rule stats, UPnP mappings and port mappings.
+"Block MACs from input" / "Delete MACs from input" buttons paired with the MAC
+input entity.
 
 #### System management
 
 Firmware version, firmware update status, firmware update available, latest
-backup, disks (only when present).
-
-Buttons: check for firmware updates, start firmware upgrade (same call as the
-web "Upgrade now" button — it really flashes the firmware and reboots the router,
-interrupting the network for a few minutes; pick your moment), back up
-configuration, reboot router.
+backup, hardware info (CPU model; cores/mainboard/memory/disk/PCI in attributes),
+VRRP status, disks (when present), CPU temperature, low log storage binary sensor.
+Buttons: check for firmware updates, start firmware upgrade (really flashes the
+firmware and reboots the router, interrupting the network for a few minutes),
+back up configuration, reboot router.
 
 #### Extension services (password auth + iKuai OS 4.x only)
 
-Value-added entities backed by the new V4 endpoints. On older firmware or with
-token-only auth these stay unavailable without affecting anything else:
+Recent speedtest download (per-WAN results in attributes) plus a "Start
+speedtest" button (auto-picks a healthy WAN port with an IP). SNMP service
+status and watchdog status.
 
-Global connections, global upload/download rate, cumulative upload/download
-traffic, warning count. Recent speedtest download (per-WAN results in
-attributes) plus a "Start speedtest" button (auto-picks a WAN port that has an
-IP and is healthy, skipping unplugged/faulty ports). Top app by traffic (Top 10 in
-attributes), terminal type count (per-type counts and today's traffic in
-attributes), IPv6 lease count. One link binary sensor per physical port
-(eth0/eth1/…, with speed/duplex/MAC in attributes).
+#### Log & alerts
+
+Warning count, log stats (system log count; dial/terminal log counts and latest
+entries in attributes).
+
+#### Messages
+
+Message center events.
 
 #### Client monitor (only when clients are tracked)
 
-Today's total traffic (Top 10 ranking in the attributes).
 Each tracked client becomes a `device_tracker` using the router as source. State
 is `home` / `not_home`, attributes include IP, MAC, vendor and, for wireless
-clients, SSID and signal. Use **entity settings → advanced** to attach a zone.
+clients, SSID and signal. Each client also gets download/upload rate sensors and
+an online binary sensor. Use **entity settings → advanced** to attach a zone.
 
 ### Services
 

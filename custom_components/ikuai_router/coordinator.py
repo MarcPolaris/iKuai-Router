@@ -248,6 +248,7 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     (
                         lan_res, warn_res, spd_res,
                         flow_res, term_res, dhcp6_res,
+                        hw_res, extras_res,
                     ) = await asyncio.gather(
                         self.legacy.get_lan_overview(),
                         self.legacy.get_warnings(),
@@ -255,17 +256,22 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         self.legacy.get_app_flow(),
                         self.legacy.get_terminal_stats(),
                         self.legacy.get_dhcp6_leases(),
+                        self.legacy.get_hardware_info(),
+                        self.legacy.get_v4_extras(),
                         return_exceptions=True,
                     )
                     for name, val in (
                         ("lan", lan_res), ("warnings", warn_res), ("speedtest", spd_res),
                         ("app_flow", flow_res), ("terminal_stats", term_res),
-                        ("dhcp6", dhcp6_res),
+                        ("dhcp6", dhcp6_res), ("hardware", hw_res),
                     ):
                         if isinstance(val, IkuaiLegacyAuthError):
                             # 凭据失效：让整轮抛 ConfigEntryAuthFailed 拉起重新认证
                             raise IkuaiAuthError(str(val)) from val
                         frag["system"][name] = val if isinstance(val, dict) else {}
+                    if isinstance(extras_res, IkuaiLegacyAuthError):
+                        raise IkuaiAuthError(str(extras_res)) from extras_res
+                    frag["system"]["extras"] = extras_res if isinstance(extras_res, dict) else {}
 
             # ---- clients 档（终端/流量/DHCP/在线记录）----
             if self._tier_due("clients", self.clients_interval):
@@ -356,6 +362,9 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "app_flow": {},
             "terminal_stats": {},
             "dhcp6": {},
+            # Web 4.0 增值端点（老固件/令牌档为空，实体安全降级）
+            "hardware": {},
+            "extras": {},
         }
 
         data["interfaces"] = self._parse_interfaces(iface_res, v6_res)
@@ -391,6 +400,11 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         data["app_flow"] = system.get("app_flow") or {}
         data["terminal_stats"] = system.get("terminal_stats") or {}
         data["dhcp6"] = system.get("dhcp6") or {}
+
+        # Web 4.0 增值端点：硬件信息 + 批量 extras，原样留给实体解析
+        hw = system.get("hardware") or {}
+        data["hardware"] = (hw.get("hardwareinfo") if isinstance(hw, dict) else None) or {}
+        data["extras"] = system.get("extras") or {}
 
         online_map = self._parse_clients(clients_res)
         data["clients_online"] = online_map

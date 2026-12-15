@@ -195,6 +195,42 @@
       },
       "dhcp6_leases": {
         "name": "IPv6 租约数"
+      },
+      "hardware_info": {
+        "name": "硬件信息"
+      },
+      "vrrp_status": {
+        "name": "双机热备"
+      },
+      "dhcp_overview": {
+        "name": "DHCP 服务"
+      },
+      "static_route_count": {
+        "name": "静态路由数"
+      },
+      "route_table_count": {
+        "name": "路由表条目数"
+      },
+      "upnp_lease_count": {
+        "name": "UPnP 映射数"
+      },
+      "dnat_count": {
+        "name": "端口映射数"
+      },
+      "rule_stats": {
+        "name": "规则统计"
+      },
+      "log_stats": {
+        "name": "日志统计"
+      },
+      "cflow_today": {
+        "name": "今日分流连接数"
+      },
+      "snmp_status": {
+        "name": "SNMP 服务"
+      },
+      "watchdog_status": {
+        "name": "健康检测"
       }
     },
     "binary_sensor": {

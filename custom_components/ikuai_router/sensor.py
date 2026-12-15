@@ -32,11 +32,13 @@ from .entity import (
     IkuaiEntity,
     clients_device,
     compact,
+    device_for_key,
     dig,
     extension_device,
     interfaces_device,
     main_device,
     maintenance_device,
+    network_config_device,
     security_device,
     system,
 )
@@ -143,6 +145,162 @@ def _dhcp6_count(data: dict[str, Any]) -> Any:
     return len(rows)
 
 
+def _extra_rows(data: dict[str, Any], name: str) -> list[dict[str, Any]]:
+    """从 extras.<name> 里取记录列表，兼容 data / list 外壳。"""
+    raw = dig(data, "extras", name)
+    if isinstance(raw, dict):
+        rows = raw.get("data")
+        if isinstance(rows, list):
+            return [r for r in rows if isinstance(r, dict)]
+    return []
+
+
+def _hardware_value(data: dict[str, Any]) -> Any:
+    """硬件信息传感器：state = CPU 型号。"""
+    hw = data.get("hardware") or {}
+    return hw.get("cpumodel") if isinstance(hw, dict) else None
+
+
+def _hardware_attrs(data: dict[str, Any]) -> dict[str, Any]:
+    """硬件规格属性：核心/频率/缓存/主板/内存/硬盘/PCI（不写库由类声明）。"""
+    hw = data.get("hardware") or {}
+    if not isinstance(hw, dict) or not hw:
+        return {}
+    attrs = {
+        "cpu_bits": hw.get("cpubit"),
+        "cpu_mhz": hw.get("cpumhz"),
+        "cpu_cache": hw.get("cpucache"),
+        "cpu_cores": hw.get("cpucores"),
+        "cpu_threads": hw.get("cputhread"),
+        "mainboard": hw.get("mainboard"),
+        "memory_mb": hw.get("memory"),
+        "hdd": hw.get("hdd"),
+    }
+    pci = dig(data, "hardware") or {}
+    pci_info = pci.get("pciinfo") if isinstance(pci, dict) else None
+    if isinstance(pci_info, dict) and pci_info:
+        attrs["pci_devices"] = pci_info
+    return compact(attrs)
+
+
+def _dhcp_overview_value(data: dict[str, Any]) -> Any:
+    """DHCP 总览：已启用的服务端数量。"""
+    servers = _extra_rows(data, "dhcp_overview")
+    if servers:
+        return sum(1 for s in servers if str(s.get("enabled", "")).lower() in ("yes", "1", "true"))
+    return None
+
+
+def _dhcp_overview_attrs(data: dict[str, Any]) -> dict[str, Any]:
+    """DHCP 明细：租约数/静态数/地址池（列表截断，属性不写库）。"""
+    servers = _extra_rows(data, "dhcp_overview")
+    leases = _extra_rows(data, "dhcp_leases")
+    attrs: dict[str, Any] = {}
+    if servers:
+        attrs["servers"] = [
+            compact({
+                "interface": s.get("interface"),
+                "addr_pool": s.get("addr_pool"),
+                "gateway": s.get("gateway"),
+                "netmask": s.get("netmask"),
+                "dns1": s.get("dns1"),
+                "dns2": s.get("dns2"),
+                "lease": s.get("lease"),
+            })
+            for s in servers[:5]
+        ]
+    if leases or dig(data, "extras", "dhcp_leases") is not None:
+        attrs["lease_total"] = len(leases)
+        attrs["leases"] = [
+            compact({
+                "ip": r.get("ip_addr"), "mac": r.get("mac"),
+                "hostname": r.get("hostname"), "interface": r.get("interface"),
+            })
+            for r in leases[:50]
+        ]
+    return attrs
+
+
+def _route_count(data: dict[str, Any]) -> Any:
+    rows = _extra_rows(data, "route_table")
+    return len(rows) if dig(data, "extras", "route_table") is not None else None
+
+
+def _static_route_count(data: dict[str, Any]) -> Any:
+    rows = _extra_rows(data, "static_routes")
+    return len(rows) if dig(data, "extras", "static_routes") is not None else None
+
+
+def _upnp_lease_count(data: dict[str, Any]) -> Any:
+    rows = _extra_rows(data, "upnp_leases")
+    return len(rows) if dig(data, "extras", "upnp_leases") is not None else None
+
+
+def _dnat_count(data: dict[str, Any]) -> Any:
+    rows = _extra_rows(data, "dnat")
+    return len(rows) if dig(data, "extras", "dnat") is not None else None
+
+
+def _rule_stats_value(data: dict[str, Any]) -> Any:
+    """规则总数：目前取网址黑名单条数（用户真机有数据）。"""
+    rows = _extra_rows(data, "rule_tables")
+    return len(rows) if dig(data, "extras", "rule_tables") is not None else None
+
+
+def _log_stats_value(data: dict[str, Any]) -> Any:
+    """日志条数：系统日志条数（真机有数据，最近一条进属性）。"""
+    rows = _extra_rows(data, "syslog")
+    return len(rows) if dig(data, "extras", "syslog") is not None else None
+
+
+def _log_stats_attrs(data: dict[str, Any]) -> dict[str, Any]:
+    attrs: dict[str, Any] = {}
+    for name, label in (("syslog", "system_log"), ("dial_log", "dial_log"), ("terminal_log", "terminal_log")):
+        rows = _extra_rows(data, name)
+        if rows:
+            attrs[f"{label}_total"] = len(rows)
+            last = rows[-1]
+            attrs[f"{label}_last"] = compact({
+                "content": last.get("content") or last.get("termname"),
+                "time": last.get("timestamp") or last.get("date_time"),
+            })
+    return attrs
+
+
+def _cflow_today(data: dict[str, Any]) -> Any:
+    today = dig(data, "extras", "cflow", "data", "today")
+    if isinstance(today, dict):
+        try:
+            return int(today.get("conn_cnt") or 0)
+        except (TypeError, ValueError):
+            return None
+    return None
+
+
+def _snmp_status(data: dict[str, Any]) -> Any:
+    rows = _extra_rows(data, "snmp")
+    if not rows:
+        return None
+    enabled = str(rows[0].get("enabled", "")).lower()
+    return "开启" if enabled in ("yes", "1", "true") else "关闭"
+
+
+def _watchdog_status(data: dict[str, Any]) -> Any:
+    rows = _extra_rows(data, "watchdog")
+    if not rows:
+        return None
+    enabled = str(rows[0].get("watchdog", "")).lower()
+    return "开启" if enabled in ("yes", "1", "true") else "关闭"
+
+
+def _vrrp_status(data: dict[str, Any]) -> Any:
+    rows = _extra_rows(data, "vrrp")
+    if not rows:
+        return None
+    enabled = str(rows[0].get("enabled", "")).lower()
+    return "开启" if enabled in ("yes", "1", "true") else "关闭"
+
+
 def _speedtest_field(data: dict[str, Any], field: str) -> Any:
     """最近测速：取第一个有结果的 WAN 口的指定字段（Kbps → Mbps）。"""
     rows = dig(data, "speedtest", "data") or {}
@@ -184,6 +342,8 @@ class IkuaiSensorDescription(SensorEntityDescription):
 
     value_fn: Callable[[dict[str, Any]], Any] = lambda _: None
     attr_fn: Callable[[dict[str, Any]], dict[str, Any]] | None = None
+    # 大属性（列表/明细）不写 recorder 数据库，状态机与卡片照常可读
+    unrecorded: bool = False
 
 
 def _short_version(value: Any) -> Any:
@@ -481,6 +641,108 @@ GLOBAL_SENSORS: Final = (
     ),
 )
 
+WEB4_SENSORS: Final = (
+    # 系统管理：硬件信息
+    IkuaiSensorDescription(
+        key="hardware_info",
+        translation_key="hardware_info",
+        icon="mdi:chip",
+        value_fn=_hardware_value,
+        attr_fn=_hardware_attrs,
+        unrecorded=True,
+    ),
+    IkuaiSensorDescription(
+        key="vrrp_status",
+        translation_key="vrrp_status",
+        icon="mdi:server-network",
+        value_fn=_vrrp_status,
+    ),
+    # 网络配置
+    IkuaiSensorDescription(
+        key="dhcp_overview",
+        translation_key="dhcp_overview",
+        icon="mdi:ip-network",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=_dhcp_overview_value,
+        attr_fn=_dhcp_overview_attrs,
+        unrecorded=True,
+    ),
+    IkuaiSensorDescription(
+        key="static_route_count",
+        translation_key="static_route_count",
+        icon="mdi:route",
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement="条",
+        value_fn=_static_route_count,
+    ),
+    IkuaiSensorDescription(
+        key="route_table_count",
+        translation_key="route_table_count",
+        icon="mdi:table",
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement="条",
+        value_fn=_route_count,
+    ),
+    # 策略中心
+    IkuaiSensorDescription(
+        key="upnp_lease_count",
+        translation_key="upnp_lease_count",
+        icon="mdi:network-outline",
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement="条",
+        value_fn=_upnp_lease_count,
+    ),
+    IkuaiSensorDescription(
+        key="dnat_count",
+        translation_key="dnat_count",
+        icon="mdi:network",
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement="条",
+        value_fn=_dnat_count,
+    ),
+    IkuaiSensorDescription(
+        key="rule_stats",
+        translation_key="rule_stats",
+        icon="mdi:shield-check",
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement="条",
+        value_fn=_rule_stats_value,
+    ),
+    # 日志告警
+    IkuaiSensorDescription(
+        key="log_stats",
+        translation_key="log_stats",
+        icon="mdi:file-document-outline",
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement="条",
+        value_fn=_log_stats_value,
+        attr_fn=_log_stats_attrs,
+        unrecorded=True,
+    ),
+    # 监控中心
+    IkuaiSensorDescription(
+        key="cflow_today",
+        translation_key="cflow_today",
+        icon="mdi:chart-line",
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement="条",
+        value_fn=_cflow_today,
+    ),
+    # 扩展服务
+    IkuaiSensorDescription(
+        key="snmp_status",
+        translation_key="snmp_status",
+        icon="mdi:monitor-eye",
+        value_fn=_snmp_status,
+    ),
+    IkuaiSensorDescription(
+        key="watchdog_status",
+        translation_key="watchdog_status",
+        icon="mdi:heart-pulse",
+        value_fn=_watchdog_status,
+    ),
+)
+
 NETWORK_SENSORS: Final = (
     IkuaiSensorDescription(
         key="dhcp_static",
@@ -714,6 +976,10 @@ async def async_setup_entry(
         else:
             entities.append(IkuaiSystemSensor(coordinator, desc))
 
+    # Web 4.0 增值端点：老固件/令牌档无数据 → value None，安全降级
+    for desc in WEB4_SENSORS:
+        entities.append(IkuaiSystemSensor(coordinator, desc))
+
     for desc in MAINTENANCE_SENSORS:
         entities.append(IkuaiMaintenanceSensor(coordinator, desc))
 
@@ -803,8 +1069,11 @@ class IkuaiSystemSensor(IkuaiEntity, SensorEntity):
     entity_description: IkuaiSensorDescription
 
     def __init__(self, coordinator: IkuaiCoordinator, desc: IkuaiSensorDescription) -> None:
-        super().__init__(coordinator, main_device(coordinator), desc.key)
+        super().__init__(coordinator, device_for_key(coordinator, desc.key, "main"), desc.key)
         self.entity_description = desc
+        if desc.unrecorded:
+            # HA: 属性不进 recorder，避免大明细撑爆历史库（状态机/卡片可读）
+            self._unrecorded_attributes = frozenset({"*"})
 
     @property
     def native_value(self) -> Any:
@@ -823,7 +1092,7 @@ class IkuaiExtensionSensor(IkuaiEntity, SensorEntity):
     entity_description: IkuaiSensorDescription
 
     def __init__(self, coordinator: IkuaiCoordinator, desc: IkuaiSensorDescription) -> None:
-        super().__init__(coordinator, extension_device(coordinator), f"ext_{desc.key}")
+        super().__init__(coordinator, device_for_key(coordinator, desc.key, "extension"), f"ext_{desc.key}")
         self.entity_description = desc
 
     @property
@@ -843,15 +1112,8 @@ class IkuaiNetworkSensor(IkuaiEntity, SensorEntity):
     entity_description: IkuaiSensorDescription
 
     def __init__(self, coordinator: IkuaiCoordinator, desc: IkuaiSensorDescription) -> None:
-        # 按 Web 归属分组：静态绑定数量=DHCP 静态分配(网络配置)，
-        # 今日总流量=终端监控；其余留在策略中心。
-        if desc.key == "dhcp_static":
-            device = interfaces_device(coordinator)
-        elif desc.key == "traffic_today":
-            device = clients_device(coordinator)
-        else:
-            device = security_device(coordinator)
-        super().__init__(coordinator, device, f"net_{desc.key}")
+        # 按 Web 4.0 一级菜单归组（集中路由见 entity.device_for_key）
+        super().__init__(coordinator, device_for_key(coordinator, desc.key, "security"), f"net_{desc.key}")
         self.entity_description = desc
 
     @property
@@ -897,7 +1159,7 @@ class IkuaiInterfaceSensor(IkuaiEntity, SensorEntity):
         iface_name: str,
         enabled_default: bool,
     ) -> None:
-        super().__init__(coordinator, interfaces_device(coordinator), f"iface_{iface_name}_{desc.key}")
+        super().__init__(coordinator, network_config_device(coordinator), f"iface_{iface_name}_{desc.key}")
         self.entity_description = desc
         self._iface_name = iface_name
         self._attr_translation_placeholders = {"iface": iface_name}
@@ -985,7 +1247,7 @@ class IkuaiClientSensor(IkuaiEntity, SensorEntity):
     def __init__(
         self, coordinator: IkuaiCoordinator, desc: IkuaiSensorDescription, mac: str
     ) -> None:
-        super().__init__(coordinator, main_device(coordinator), f"client_{mac}_{desc.key}")
+        super().__init__(coordinator, clients_device(coordinator), f"client_{mac}_{desc.key}")
         self.entity_description = desc
         self._mac = mac
 

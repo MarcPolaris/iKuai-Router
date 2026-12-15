@@ -514,6 +514,44 @@ class IkuaiLegacyClient:
         """IPv6 租约列表（V4 ``dhcp6_lease/client_list``）。"""
         return await self.async_call("dhcp6_lease", "show", {"TYPE": "client_list"})
 
+    async def get_hardware_info(self) -> dict[str, Any]:
+        """硬件规格：CPU 型号/核心/主板/内存/硬盘/PCI（V4 ``hardwareinfo``）。"""
+        return await self.async_call("hardwareinfo", "show", {})
+
+    async def get_v4_extras(self) -> dict[str, Any]:
+        """Web 4.0 增值端点批量读取（只读）。
+
+        每个端点单独容错：老固件/无权限返回空 dict，实体安全降级。
+        端点均来自用户真机（192.168.2.1）验证过的func_name。
+        """
+        specs = {
+            "dhcp_overview": ("dhcp_server", "show", {}),
+            "dhcp_leases": ("dhcp_lease", "show", {}),
+            "static_routes": ("static_rt", "show", {}),
+            "route_table": ("static_rt_table", "show", {}),
+            "dnat": ("dnat", "show", {}),
+            "upnp_leases": ("upnpd_leases", "show", {}),
+            "upnp_config": ("upnpd", "show", {}),
+            "rule_tables": ("url_black", "show", {}),
+            "syslog": ("syslog-sysevent", "show", {}),
+            "dial_log": ("syslog-wanpppoe", "show", {}),
+            "terminal_log": ("audit_terminal_log", "show", {}),
+            "cflow": ("cflow", "show", {}),
+            "watchdog": ("watchdog", "show", {}),
+            "snmp": ("netsnmp", "show", {}),
+            "vrrp": ("vrrp_config", "show", {}),
+        }
+        results: dict[str, Any] = {}
+        for name, (func, action, param) in specs.items():
+            try:
+                res = await self.async_call(func, action, param)
+                results[name] = res if isinstance(res, dict) else {}
+            except IkuaiLegacyAuthError:
+                raise
+            except Exception:
+                results[name] = {}
+        return results
+
     async def async_wake(self, mac: str) -> None:
         """经路由器向局域网设备发送网络唤醒魔术包（V4 ``wakeup/wake_mac``）。"""
         await self.async_call("wakeup", "wake_mac", {"mac": mac.upper()})

@@ -26,11 +26,11 @@ from .const import (
 from .coordinator import IkuaiCoordinator, normalize_mac
 from .entity import (
     IkuaiEntity,
+    clients_device,
     compact,
+    device_for_key,
     dig,
-    interfaces_device,
-    maintenance_device,
-    main_device,
+    network_config_device,
     system,
 )
 
@@ -125,7 +125,7 @@ class IkuaiAlertSensor(IkuaiEntity, BinarySensorEntity):
     entity_description: IkuaiBinaryDescription
 
     def __init__(self, coordinator: IkuaiCoordinator, desc: IkuaiBinaryDescription) -> None:
-        device = maintenance_device(coordinator) if desc.in_maintenance else main_device(coordinator)
+        device = device_for_key(coordinator, desc.key, "maintenance" if desc.in_maintenance else "main")
         super().__init__(coordinator, device, f"alert_{desc.key}")
         self.entity_description = desc
 
@@ -147,7 +147,7 @@ class IkuaiWanConnectivitySensor(IkuaiEntity, BinarySensorEntity):
     _attr_translation_key = "wan_connectivity"
 
     def __init__(self, coordinator: IkuaiCoordinator, iface_name: str) -> None:
-        super().__init__(coordinator, interfaces_device(coordinator), f"wan_conn_{iface_name}")
+        super().__init__(coordinator, network_config_device(coordinator), f"wan_conn_{iface_name}")
         self._iface_name = iface_name
         self._attr_translation_placeholders = {"iface": iface_name}
         self._attr_icon = "mdi:wan"
@@ -184,7 +184,7 @@ class IkuaiPortLinkSensor(IkuaiEntity, BinarySensorEntity):
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def __init__(self, coordinator: IkuaiCoordinator, port: str) -> None:
-        super().__init__(coordinator, interfaces_device(coordinator), f"port_link_{port}")
+        super().__init__(coordinator, network_config_device(coordinator), f"port_link_{port}")
         self._port = port
         self._attr_translation_placeholders = {"port": port}
         self._attr_icon = "mdi:ethernet"
@@ -219,7 +219,7 @@ class IkuaiClientOnlineSensor(IkuaiEntity, BinarySensorEntity):
     _attr_has_entity_name = False
 
     def __init__(self, coordinator: IkuaiCoordinator, mac: str) -> None:
-        super().__init__(coordinator, main_device(coordinator), f"client_online_{mac}")
+        super().__init__(coordinator, clients_device(coordinator), f"client_online_{mac}")
         self._mac = mac
 
     @property

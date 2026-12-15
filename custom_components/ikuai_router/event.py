@@ -11,7 +11,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .coordinator import IkuaiCoordinator
-from .entity import IkuaiEntity, main_device
+from .entity import IkuaiEntity, device_for_key
 
 EVENT_KINDS: Final = (
     ("presence", "terminal_presence", "mdi:account-clock"),
@@ -54,7 +54,7 @@ class IkuaiEvent(IkuaiEntity, EventEntity):
     _attr_event_types = ["online", "offline", "message", "ddns", "system", "wireless"]
 
     def __init__(self, coordinator: IkuaiCoordinator, desc: IkuaiEventDescription) -> None:
-        super().__init__(coordinator, main_device(coordinator), f"event_{desc.key}")
+        super().__init__(coordinator, device_for_key(coordinator, desc.key, "main"), f"event_{desc.key}")
         self.entity_description = desc
         self._seen: set[str] = set()
 

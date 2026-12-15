@@ -195,6 +195,42 @@
       },
       "dhcp6_leases": {
         "name": "IPv6 leases"
+      },
+      "hardware_info": {
+        "name": "Hardware info"
+      },
+      "vrrp_status": {
+        "name": "VRRP status"
+      },
+      "dhcp_overview": {
+        "name": "DHCP service"
+      },
+      "static_route_count": {
+        "name": "Static routes"
+      },
+      "route_table_count": {
+        "name": "Route table entries"
+      },
+      "upnp_lease_count": {
+        "name": "UPnP mappings"
+      },
+      "dnat_count": {
+        "name": "Port mappings"
+      },
+      "rule_stats": {
+        "name": "Rule stats"
+      },
+      "log_stats": {
+        "name": "Log stats"
+      },
+      "cflow_today": {
+        "name": "Today's connections"
+      },
+      "snmp_status": {
+        "name": "SNMP service"
+      },
+      "watchdog_status": {
+        "name": "Watchdog"
       }
     },
     "binary_sensor": {

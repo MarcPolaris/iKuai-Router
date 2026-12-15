@@ -20,9 +20,8 @@ from .const import LOGGER, MODE_BLACKLIST
 from .coordinator import IkuaiCoordinator, normalize_mac
 from .entity import (
     IkuaiEntity,
-    extension_device,
-    interfaces_device,
-    maintenance_device,
+    device_for_key,
+    network_config_device,
     security_device,
 )
 from .services import BLOCK_COMMENT, BLOCK_TAG_PREFIX, block_tagname
@@ -147,13 +146,8 @@ class IkuaiButton(IkuaiEntity, ButtonEntity):
     entity_description: IkuaiButtonDescription
 
     def __init__(self, coordinator: IkuaiCoordinator, desc: IkuaiButtonDescription) -> None:
-        # 线路测速归到「扩展服务」，和测速结果传感器同组；其余留系统管理
-        device = (
-            extension_device(coordinator)
-            if desc.key == "speedtest"
-            else maintenance_device(coordinator)
-        )
-        super().__init__(coordinator, device, f"btn_{desc.key}")
+        # Web 4.0 分组：测速→扩展服务，重拨→网络配置，其余系统管理
+        super().__init__(coordinator, device_for_key(coordinator, desc.key, "maintenance"), f"btn_{desc.key}")
         self.entity_description = desc
 
     async def async_press(self) -> None:
@@ -324,7 +318,7 @@ class IkuaiWanReconnectButton(IkuaiEntity, ButtonEntity):
     """对指定 WAN 口发起 PPPoE 重拨（跟随路由器 WAN 配置动态增删）。"""
 
     def __init__(self, coordinator: IkuaiCoordinator, iface_name: str, uid: str) -> None:
-        super().__init__(coordinator, interfaces_device(coordinator), f"reconnect_{iface_name}")
+        super().__init__(coordinator, network_config_device(coordinator), f"reconnect_{iface_name}")
         self._attr_unique_id = uid
         self._iface_name = iface_name
         self._attr_translation_key = "reconnect_wan"
