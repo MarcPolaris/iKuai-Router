@@ -430,6 +430,23 @@ class IkuaiLegacyClient:
         row["enabled"] = "yes" if enabled else "no"
         await self.async_call("upnpd", "save", row)
 
+    async def set_dnat_rule_enabled(self, rule_id: int, enabled: bool) -> None:
+        """启用/停用一条端口映射（dnat）：整行读出改 enabled 后回存。
+
+        dnat edit 要求带全字段，缺字段会丢弃原值，必须先 show 再改。
+        """
+        res = await self.async_call("dnat", "show", {})
+        rows = (res or {}).get("data") if isinstance(res, dict) else None
+        row = next(
+            (r for r in (rows or []) if isinstance(r, dict) and r.get("id") == rule_id),
+            None,
+        )
+        if row is None:
+            raise IkuaiLegacyError(f"端口映射规则 {rule_id} 不存在，可能已被删除")
+        row = dict(row)
+        row["enabled"] = "yes" if enabled else "no"
+        await self.async_call("dnat", "edit", row)
+
     # ================================================================ 系统维护
     async def get_backup(self) -> dict[str, Any]:
         return await self.async_call("backup", "show", {"TYPE": "backup_info"})
@@ -650,6 +667,7 @@ class IkuaiLegacyClient:
             "watchdog": ("watchdog", "show", {}),
             "snmp": ("netsnmp", "show", {}),
             "vrrp": ("vrrp_config", "show", {}),
+            "firewall_status": ("firewall", "show", {"TYPE": "status"}),
         }
         results: dict[str, Any] = {}
         for name, (func, action, param) in specs.items():

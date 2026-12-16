@@ -172,7 +172,7 @@ _GROUP_OF_KEY: dict[str, str] = {
     # 策略中心
     "terminal_types": "security", "rule_stats": "security",
     "upnp_lease_count": "security", "dnat_count": "security",
-    "upnp_enabled": "security",
+    "upnp_enabled": "security", "firewall_status": "security",
     # 系统管理
     "hardware_info": "maintenance", "vrrp_status": "maintenance",
     "temperature": "maintenance", "firmware_version": "maintenance",

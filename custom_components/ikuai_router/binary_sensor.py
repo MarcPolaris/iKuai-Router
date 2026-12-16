@@ -52,6 +52,12 @@ def _threshold(entry: ConfigEntry, key: str, default: int) -> float:
         return float(default)
 
 
+def _firewall_enabled(data: dict[str, Any]) -> bool | None:
+    """防火墙总开关（firewall TYPE=status：1 开 / 0 关）；无数据返回 None→unknown。"""
+    value = dig(data, "extras", "firewall_status", "status")
+    return None if value is None else int(value) == 1
+
+
 ALERT_SENSORS: Final = (
     IkuaiBinaryDescription(
         key="cpu_high",
@@ -70,8 +76,7 @@ ALERT_SENSORS: Final = (
         is_on_fn=lambda d, e: (system(d).get("memory_usage") or 0)
         >= _threshold(e, CONF_MEM_THRESHOLD, DEFAULT_MEM_THRESHOLD),
         attr_fn=lambda d: dict(system(d).get("memory_detail") or {}),
-    ),
-    IkuaiBinaryDescription(
+    ),    IkuaiBinaryDescription(
         key="log_disk_low",
         translation_key="log_disk_low",
         icon="mdi:harddisk-remove",
@@ -79,6 +84,14 @@ ALERT_SENSORS: Final = (
         entity_category=EntityCategory.DIAGNOSTIC,
         is_on_fn=lambda d, e: (dig(d, "system", "log_disk", "use_percent") or 0) >= 90,
         attr_fn=lambda d: dict(system(d).get("log_disk") or {}),
+    ),
+    IkuaiBinaryDescription(
+        key="firewall_status",
+        translation_key="firewall_status",
+        icon="mdi:shield-outline",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        is_on_fn=lambda d, e: _firewall_enabled(d),
+        attr_fn=lambda d: {"raw": dig(d, "extras", "firewall_status", "status")},
     ),
 )
 

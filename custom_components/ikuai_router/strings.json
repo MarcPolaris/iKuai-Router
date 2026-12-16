@@ -161,7 +161,7 @@
         "name": "{iface} IPv4 address"
       },
       "iface_wan_uptime": {
-        "name": "{iface} connection uptime"
+        "name": "{iface} uptime"
       },
       "overview": {
         "name": "Health score"
@@ -266,11 +266,17 @@
       },
       "port_link": {
         "name": "{port} link"
+      },
+      "firewall_status": {
+        "name": "Firewall"
       }
     },
     "switch": {
       "mac_rule": {
         "name": "MAC rule"
+      },
+      "dnat_rule": {
+        "name": "Port mapping {rule_id}"
       }
     },
     "select": {

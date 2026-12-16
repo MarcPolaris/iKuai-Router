@@ -161,7 +161,7 @@
         "name": "{iface} IPv4 地址"
       },
       "iface_wan_uptime": {
-        "name": "{iface} 连接时长"
+        "name": "{iface} 在线时长"
       },
       "overview": {
         "name": "综合健康分"
@@ -252,6 +252,9 @@
       }
     },
     "binary_sensor": {
+      "firewall_status": {
+        "name": "防火墙开关"
+      },
       "cpu_high": {
         "name": "CPU 高负载"
       },
@@ -271,6 +274,9 @@
     "switch": {
       "mac_rule": {
         "name": "MAC 规则"
+      },
+      "dnat_rule": {
+        "name": "端口映射 {rule_id}"
       }
     },
     "select": {

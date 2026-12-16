@@ -287,6 +287,29 @@ def _dnat_count(data: dict[str, Any]) -> Any:
     return len(rows) if dig(data, "extras", "dnat") is not None else None
 
 
+def _dnat_attrs(data: dict[str, Any]) -> dict[str, Any]:
+    """端口映射明细：名称/协议/外部端口 → 内网地址，含启用状态。"""
+    rules: list[Any] = []
+    for r in _extra_rows(data, "dnat"):
+        rules.append(
+            compact(
+                {
+                    "id": r.get("id"),
+                    "name": r.get("tagname") or r.get("comment"),
+                    "comment": r.get("comment"),
+                    "protocol": r.get("protocol"),
+                    "external_port": r.get("wan_port"),
+                    "internal": (
+                        f"{r.get('lan_addr')}:{r.get('lan_port')}" if r.get("lan_addr") else None
+                    ),
+                    "interface": r.get("interface"),
+                    "enabled": str(r.get("enabled", "")).lower() == "yes",
+                }
+            )
+        )
+    return {"rules": rules or None}
+
+
 def _rule_stats_value(data: dict[str, Any]) -> Any:
     """规则总数：目前取网址黑名单条数（用户真机有数据）。"""
     rows = _extra_rows(data, "rule_tables")
@@ -939,6 +962,7 @@ WEB4_SENSORS: Final = (
         state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement="条",
         value_fn=_dnat_count,
+        attr_fn=_dnat_attrs,
     ),
     IkuaiSensorDescription(
         key="rule_stats",
