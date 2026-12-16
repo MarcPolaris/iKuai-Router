@@ -25,10 +25,6 @@
 走经典 `/Action/call` 接口，获得与 Web 管理页一致的完整读写能力；也可只填 OpenAPI
 令牌，以只读方式接入（兼容旧配置）。
 
-设计上参考了 [PraxiGEN/ha_ikuai_connect](https://github.com/PraxiGEN/ha_ikuai_connect)
-（令牌方案）和 [dscao/ikuai](https://github.com/dscao/ikuai)（传统 `/Action/call`
-方案），后者的登录与控制流程构成本集成的默认主通道。
-
 ### 目录
 
 | <div align="center">章节</div> | <div align="center">内容</div> |
