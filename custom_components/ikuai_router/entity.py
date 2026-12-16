@@ -89,6 +89,17 @@ def maintenance_device(coordinator: IkuaiCoordinator) -> DeviceInfo:
     )
 
 
+def extension_device(coordinator: IkuaiCoordinator) -> DeviceInfo:
+    """扩展服务：密码档 V4 提供的测速/应用流量等增值能力。"""
+    return DeviceInfo(
+        identifiers={(DOMAIN, f"{coordinator.gwid}_extension")},
+        name="扩展服务",
+        manufacturer="iKuai",
+        model="Extension Services",
+        via_device_id=coordinator.hub_device_id,
+    )
+
+
 def clients_device(coordinator: IkuaiCoordinator) -> DeviceInfo:
     # 终端监控：在线终端追踪器 + 今日总流量，数据源都是 monitor_lanip
     return DeviceInfo(
@@ -98,6 +109,106 @@ def clients_device(coordinator: IkuaiCoordinator) -> DeviceInfo:
         model="LAN / Wi-Fi clients",
         via_device_id=coordinator.hub_device_id,
     )
+
+
+def monitoring_device(coordinator: IkuaiCoordinator) -> DeviceInfo:
+    """监控中心：负载/全局流量/行为洞察（对齐 Web 4.0 一级菜单）。"""
+    return DeviceInfo(
+        identifiers={(DOMAIN, f"{coordinator.gwid}_monitoring")},
+        name="监控中心",
+        manufacturer="iKuai",
+        model="Monitoring Center",
+        via_device_id=coordinator.hub_device_id,
+    )
+
+
+def network_config_device(coordinator: IkuaiCoordinator) -> DeviceInfo:
+    """网络配置：DHCP/路由/接口（对齐 Web 4.0 一级菜单）。"""
+    return DeviceInfo(
+        identifiers={(DOMAIN, f"{coordinator.gwid}_network_config")},
+        name="网络配置",
+        manufacturer="iKuai",
+        model="Network Configuration",
+        via_device_id=coordinator.hub_device_id,
+    )
+
+
+def log_device(coordinator: IkuaiCoordinator) -> DeviceInfo:
+    """日志告警：用户/功能/系统日志、消息通知、告警信息（对齐 Web 4.0）。"""
+    return DeviceInfo(
+        identifiers={(DOMAIN, f"{coordinator.gwid}_log")},
+        name="日志告警",
+        manufacturer="iKuai",
+        model="Logs & Alarms",
+        via_device_id=coordinator.hub_device_id,
+    )
+
+
+# 集中式分组路由：key → 分组名。实体 unique_id 不变，仅 device_info 改归属。
+_GROUP_OF_KEY: dict[str, str] = {
+    # 系统概览（hub，对齐 Web 首页大盘）：运行时长/在线终端/连接数/速率/WAN IP/今日流量
+    # + 首页卡片：TCP/UDP 连接数、有线/无线终端、WLAN 健康概览、路由体检
+    "uptime": "main", "online_users": "main", "connection_count": "main",
+    "upload_speed": "main", "download_speed": "main", "wan_ip": "main",
+    "traffic_today": "main",
+    "tcp_connections": "main", "udp_connections": "main",
+    "wired_terminals": "main", "wireless_terminals": "main",
+    "wlan_health": "main", "wan_quality": "main", "syscheck": "main",
+    # 监控中心（负载 / 全局流量 / 终端行为）
+    "cpu_load": "monitoring", "memory_usage": "monitoring",
+    "total_upload": "monitoring",
+    "total_download": "monitoring",
+    "app_flow_top": "monitoring",
+    "global_connections": "monitoring", "global_download": "monitoring",
+    "global_upload": "monitoring", "global_total_down": "monitoring",
+    "global_total_up": "monitoring", "cflow_today": "monitoring",
+    # 网络配置（DHCP / 路由 / 接口 / 无线）
+    "dhcp_static": "network_config", "dhcp6_leases": "network_config",
+    "dhcp_overview": "network_config",
+    "static_route_count": "network_config", "route_table_count": "network_config",
+    "ap_online": "network_config",
+    # 日志告警（消息通知/系统日志/告警信息都在这里面）
+    "warnings": "log", "log_stats": "log", "message_center": "log",
+    # 策略中心
+    "terminal_types": "security", "rule_stats": "security",
+    "upnp_lease_count": "security", "dnat_count": "security",
+    "upnp_enabled": "security", "firewall_status": "security",
+    # 系统管理
+    "hardware_info": "maintenance", "vrrp_status": "maintenance",
+    "temperature": "maintenance", "firmware_version": "maintenance",
+    "upgrade_status": "maintenance", "latest_backup": "maintenance",
+    "cpu_high": "monitoring", "memory_high": "monitoring",
+    "log_disk_low": "maintenance",
+    "reboot": "maintenance", "check_upgrade": "maintenance",
+    "backup": "maintenance", "start_upgrade": "maintenance",
+    # 扩展服务
+    "snmp_status": "extension", "watchdog_status": "extension",
+    "speedtest_download": "extension", "speedtest": "extension",
+    # 系统概览（首页接口卡片：线路状态/重拨跟随接口实体并入概览）
+    "reconnect_wan": "main", "wan_connectivity": "main",
+    "port_link": "network_config",
+    # 策略中心（MAC/ACL）
+    "mac_block": "security", "mac_unblock": "security",
+    # 事件
+    "terminal_presence": "monitoring", "system_log": "log",
+    "ddns_log": "log", "wireless_log": "log",
+}
+
+_GROUP_DEVICE_FN = {
+    "monitoring": monitoring_device,
+    "network_config": network_config_device,
+    "log": log_device,
+    "security": security_device,
+    "maintenance": maintenance_device,
+    "extension": extension_device,
+    "clients": clients_device,
+    "main": main_device,
+}
+
+
+def device_for_key(coordinator: IkuaiCoordinator, key: str, default: str = "main") -> DeviceInfo:
+    """按 Web 4.0 菜单把实体归到对应设备分组。"""
+    return _GROUP_DEVICE_FN[_GROUP_OF_KEY.get(key, default)](coordinator)
 
 
 def disk_device(coordinator: IkuaiCoordinator, disk_id: str, model: str) -> DeviceInfo:

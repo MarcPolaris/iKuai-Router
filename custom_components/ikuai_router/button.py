@@ -18,7 +18,12 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .api import IkuaiPermissionError
 from .const import LOGGER, MODE_BLACKLIST
 from .coordinator import IkuaiCoordinator, normalize_mac
-from .entity import IkuaiEntity, interfaces_device, maintenance_device, security_device
+from .entity import (
+    IkuaiEntity,
+    device_for_key,
+    main_device,
+    security_device,
+)
 from .services import BLOCK_COMMENT, BLOCK_TAG_PREFIX, block_tagname
 from .text import _parse_macs
 
@@ -38,7 +43,6 @@ BUTTONS: Final = (
         translation_key="reboot",
         icon="mdi:restart",
         device_class=ButtonDeviceClass.RESTART,
-        entity_category=EntityCategory.CONFIG,
         action="reboot",
         notify="已提交重启请求，路由器将在约 1 分钟后重启。",
     ),
@@ -60,9 +64,28 @@ BUTTONS: Final = (
         key="start_upgrade",
         translation_key="start_upgrade",
         icon="mdi:cloud-download",
-        entity_category=EntityCategory.CONFIG,
         action="start_upgrade",
         notify="已开始固件升级，请勿断电。",
+    ),
+    IkuaiButtonDescription(
+        # 线路测速（V4）：对上次测过的口/全部 WAN 发起测速，结果由
+        # speedtest_download 传感器回读。needs_legacy：仅密码档可用。
+        key="speedtest",
+        translation_key="speedtest",
+        icon="mdi:speedometer",
+        needs_legacy=True,
+        action="speedtest",
+        notify="已发起线路测速，完成后结果将更新到测速传感器。",
+    ),
+    IkuaiButtonDescription(
+        # 路由体检（扩展服务-工具箱-路由体检）：等价 Web「快速体检」，
+        # 约 30 秒后出分，综合健康分传感器随之更新。
+        key="syscheck",
+        translation_key="syscheck",
+        icon="mdi:stethoscope",
+        needs_legacy=True,
+        action="syscheck",
+        notify="已发起路由体检，约 30 秒后出分，综合健康分将自动更新。",
     ),
 )
 
@@ -131,8 +154,8 @@ class IkuaiButton(IkuaiEntity, ButtonEntity):
     entity_description: IkuaiButtonDescription
 
     def __init__(self, coordinator: IkuaiCoordinator, desc: IkuaiButtonDescription) -> None:
-        device = maintenance_device(coordinator)
-        super().__init__(coordinator, device, f"btn_{desc.key}")
+        # Web 4.0 分组：测速→扩展服务，重拨→网络配置，其余系统管理
+        super().__init__(coordinator, device_for_key(coordinator, desc.key, "maintenance"), f"btn_{desc.key}")
         self.entity_description = desc
 
     async def async_press(self) -> None:
@@ -147,6 +170,10 @@ class IkuaiButton(IkuaiEntity, ButtonEntity):
                 await api.trigger_backup()
             elif action == "start_upgrade":
                 await api.start_upgrade()
+            elif action == "speedtest":
+                await self._start_speedtest()
+            elif action == "syscheck":
+                await self._start_syscheck()
         except IkuaiPermissionError as err:
             # 令牌是有效的，只是路由器那边没给这个账号开权限，别当成"令牌失效"吓人
             LOGGER.warning("iKuai 按钮 %s 被路由器拒绝（权限不足）: %s", action, err)
@@ -168,8 +195,41 @@ class IkuaiButton(IkuaiEntity, ButtonEntity):
         if self.entity_description.notify:
             await self._notify(self.entity_description.notify)
 
-        if action in ("check_upgrade", "backup", "start_upgrade"):
+        if action in ("check_upgrade", "backup", "start_upgrade", "speedtest"):
             self.hass.async_create_task(self._delayed_refresh())
+
+    async def _start_syscheck(self) -> None:
+        """发起路由体检：立即刷一次（体检中），出分后再刷一次（约 30 秒）。"""
+        legacy = self.coordinator.legacy
+        assert legacy is not None
+        await legacy.start_syscheck()
+        self.hass.async_create_task(self._delayed_refresh())
+        self.hass.async_create_task(self._delayed_refresh(30))
+
+    async def _start_speedtest(self) -> None:
+        """发起线路测速：优先挑有 IP、非异常的 WAN 口，避免落到坏口。"""
+        legacy = self.coordinator.legacy
+        assert legacy is not None
+        spd = self.coordinator.data.get("speedtest") or {}
+        # 上次测速详情里每个 WAN 口带 ip/status，只挑真正能上网的口：
+        #   status='-4' 是接口异常、ip 为空的是未插线；测这些口永远出不了结果。
+        rows = spd.get("data") if isinstance(spd, dict) else None
+        healthy: list[str] = []
+        if isinstance(rows, dict):
+            for name, row in rows.items():
+                if not isinstance(row, dict):
+                    continue
+                ip = str(row.get("ip") or "").strip()
+                if ip and ip != "0.0.0.0" and str(row.get("status") or "") != "-4":
+                    healthy.append(name)
+        if not healthy:
+            # 没有测速详情时回退到已配置 WAN 口
+            healthy = sorted(self.coordinator.data.get("configured_wans") or ())
+        target = ",".join(healthy)
+        if not target:
+            raise HomeAssistantError("未找到可用的 WAN 口，无法发起测速")
+        LOGGER.debug("iKuai 线路测速目标 WAN 口: %s", target)
+        await legacy.async_speedtest_start(target)
 
     async def _notify(self, message: str) -> None:
         """尽量弹一个持久通知；部分环境未启用该功能时静默跳过。"""
@@ -204,8 +264,8 @@ class IkuaiButton(IkuaiEntity, ButtonEntity):
             }
         )
 
-    async def _delayed_refresh(self) -> None:
-        await asyncio.sleep(3)
+    async def _delayed_refresh(self, delay: float = 3) -> None:
+        await asyncio.sleep(delay)
         await self.coordinator.async_request_refresh()
 
 
@@ -276,13 +336,13 @@ class IkuaiWanReconnectButton(IkuaiEntity, ButtonEntity):
     """对指定 WAN 口发起 PPPoE 重拨（跟随路由器 WAN 配置动态增删）。"""
 
     def __init__(self, coordinator: IkuaiCoordinator, iface_name: str, uid: str) -> None:
-        super().__init__(coordinator, interfaces_device(coordinator), f"reconnect_{iface_name}")
+        # 重拨按钮跟随接口实体并入「系统概览」（对齐 Web 首页重拨入口）
+        super().__init__(coordinator, main_device(coordinator), f"reconnect_{iface_name}")
         self._attr_unique_id = uid
         self._iface_name = iface_name
         self._attr_translation_key = "reconnect_wan"
         self._attr_translation_placeholders = {"wan": iface_name.upper()}
         self._attr_icon = "mdi:wan"
-        self._attr_entity_category = EntityCategory.CONFIG
 
     @property
     def unique_id(self) -> str | None:

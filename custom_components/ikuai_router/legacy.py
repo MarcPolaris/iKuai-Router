@@ -15,6 +15,7 @@ characters」），这里做了串行化 + 调用间隔 + 自动重试。
 from __future__ import annotations
 
 import asyncio
+import base64
 import hashlib
 import json as _json
 import time as _time
@@ -65,19 +66,64 @@ class IkuaiLegacyClient:
 
     # ------------------------------------------------------------------ 登录
     async def async_login(self) -> bool:
-        """登录并保存 sess_key。失败返回 False（不抛异常，避免拖垮整个集成）。"""
-        body = {
-            "username": self._username,
-            "passwd": hashlib.md5(self._password.encode()).hexdigest(),
-            "passcode": "",
-            "login": True,
-        }
+        """登录并保存 sess_key；V4 固件自动升级 HTTPS + 新载荷。
+
+        V4 alpha 起 API 只在 HTTPS 提供：HTTP 端口对所有 /Action/* 返回
+        Nginx 401 页面（HTML，解析不出 JSON）。另外 V4 前端登录改发
+        ``passwd=md5(密码) + pass=base64("salt_11"+密码)`` 双字段，
+        实测老载荷在 HTTPS 上仍被接受，故先用老载荷，被拒再换 V4 载荷。
+        """
+        if await self._login_once():
+            self.available = True
+            self.auth_rejected = False
+            return True
+        # HTTP 网关整站 401（V4 把 API 挪去 HTTPS）→ 升级 scheme 重试一次
+        if self._base.startswith("http://"):
+            LOGGER.info(
+                "iKuai HTTP 接口无响应（可能是 V4 固件），自动升级为 HTTPS 重试"
+            )
+            self._base = "https://" + self._base.split("://", 1)[1]
+            if await self._login_once():
+                self.available = True
+                self.auth_rejected = False
+                return True
+        # HTTPS 下仍被拒：改用 V4 前端登录载荷再试一次
+        if await self._login_once(v4_payload=True):
+            LOGGER.info("iKuai 使用 V4 登录载荷认证成功")
+            self.available = True
+            self.auth_rejected = False
+            return True
+        self.available = False
+        self.auth_rejected = True
+        return False
+
+    async def _login_once(self, v4_payload: bool = False) -> bool:
+        """按指定载荷发一次登录请求，拿到 sess_key 记 True。"""
+        if v4_payload:
+            body = {
+                "username": self._username,
+                "passwd": hashlib.md5(self._password.encode()).hexdigest(),
+                "pass": base64.b64encode(
+                    ("salt_11" + self._password).encode()
+                ).decode(),
+                "mod-passwd": 1,
+            }
+        else:
+            body = {
+                "username": self._username,
+                "passwd": hashlib.md5(self._password.encode()).hexdigest(),
+                "passcode": "",
+                "login": True,
+            }
         try:
             async with asyncio.timeout(REQUEST_TIMEOUT):
                 async with self._session.post(
                     f"{self._base}/Action/login",
                     json=body,
-                    headers={"Content-Type": "application/json;charset=UTF-8"},
+                    headers={
+                        "Content-Type": "application/json;charset=UTF-8",
+                        "isAjax": "1",
+                    },
                     ssl=None if self._verify_ssl else False,
                 ) as resp:
                     payload = await _safe_json(resp)
@@ -89,17 +135,14 @@ class IkuaiLegacyClient:
 
         key = cookies.get("sess_key") or payload.get("sess_key")
         if not key:
-            LOGGER.warning(
-                "iKuai 登录被拒绝（%s），密码档功能不可用",
-                payload.get("message", "无 sess_key"),
+            # payload 为空多半是 HTML/401 页面（scheme 问题），否则才是凭据被拒
+            LOGGER.debug(
+                "iKuai 登录被拒（%s），payload=%s",
+                "HTML/401" if not payload else payload.get("message", "无 sess_key"),
             )
-            self.available = False
-            self.auth_rejected = True
             return False
 
         self._sess_key = key
-        self.available = True
-        self.auth_rejected = False
         return True
 
     @property
@@ -373,6 +416,37 @@ class IkuaiLegacyClient:
     async def set_stream_control(self, enabled: bool) -> None:
         await self.async_call("stream_control", "seting", {"stream_ctl_mode": 1 if enabled else 0})
 
+    async def get_upnp_config(self) -> dict[str, Any]:
+        """UPnP 服务配置（``upnpd``，enabled 为 yes/no）。"""
+        return await self.async_call("upnpd", "show", {})
+
+    async def set_upnp(self, enabled: bool) -> None:
+        """切换 UPnP 服务总开关：整行读出改 enabled 后回存。"""
+        res = await self.async_call("upnpd", "show", {})
+        rows = (res or {}).get("data") if isinstance(res, dict) else None
+        if not rows:
+            raise IkuaiLegacyError("upnpd 配置为空，无法切换 UPnP 开关")
+        row = dict(rows[0])
+        row["enabled"] = "yes" if enabled else "no"
+        await self.async_call("upnpd", "save", row)
+
+    async def set_dnat_rule_enabled(self, rule_id: int, enabled: bool) -> None:
+        """启用/停用一条端口映射（dnat）：整行读出改 enabled 后回存。
+
+        dnat edit 要求带全字段，缺字段会丢弃原值，必须先 show 再改。
+        """
+        res = await self.async_call("dnat", "show", {})
+        rows = (res or {}).get("data") if isinstance(res, dict) else None
+        row = next(
+            (r for r in (rows or []) if isinstance(r, dict) and r.get("id") == rule_id),
+            None,
+        )
+        if row is None:
+            raise IkuaiLegacyError(f"端口映射规则 {rule_id} 不存在，可能已被删除")
+        row = dict(row)
+        row["enabled"] = "yes" if enabled else "no"
+        await self.async_call("dnat", "edit", row)
+
     # ================================================================ 系统维护
     async def get_backup(self) -> dict[str, Any]:
         return await self.async_call("backup", "show", {"TYPE": "backup_info"})
@@ -421,6 +495,194 @@ class IkuaiLegacyClient:
     async def reconnect_wan(self, interface_id: int = 1) -> None:
         """重拨指定 WAN 口（PPPoE 重连）。"""
         await self.async_call("wan", "link_pppoe_reconnect", {"id": interface_id})
+
+    # ================================================================ V4 扩展
+    # 以下端点面向 iKuai OS 4.x（老固件若不支持对应 func，async_call 返回空
+    # dict，协调器/实体侧安全降级为不可用）。
+
+    async def get_lan_overview(self) -> dict[str, Any]:
+        """全局实时流量 + 各网口链路状态（V4 ``lan`` 聚合端点）。
+
+        一次调用同时拿 ``stream``（全局连接数/速率/累计流量）与
+        ``ether_info``（每网口链路/速率/双工）。老固件若无 ``lan`` 端点，
+        退回 ``monitor_stream``，只补 stream 部分。
+        """
+        res = await self.async_call(
+            "lan", "show", {"TYPE": "ether_info,snapshoot,wan_vlan_fail,stream"}
+        )
+        if res:
+            return res
+        # 老固件兼容：monitor_stream 只有 stream 部分
+        stream = await self.async_call("monitor_stream", "show", {"TYPE": "stream"})
+        return {"stream": stream.get("stream", {})} if isinstance(stream, dict) else {}
+
+    async def get_warnings(self) -> dict[str, Any]:
+        """按级别的告警计数（V4 告警中心）。"""
+        return await self.async_call("warning", "show", {"TYPE": "level_total"})
+
+    async def get_speedtest(self) -> dict[str, Any]:
+        """最近一次线路测速结果（含各 WAN 口下载/上传，Kbps）。"""
+        return await self.async_call("speedtest", "show", {"TYPE": "recent_data"})
+
+    async def async_speedtest_start(self, interfaces: str) -> None:
+        """对指定 WAN 口发起一次线路测速（V4）。"""
+        await self.async_call("speedtest", "start", {"interface": interfaces})
+
+    async def get_app_flow(self) -> dict[str, Any]:
+        """应用流量排行（V4 ``monitor_app_flow/protocol_flow``）。
+
+        老固件无此端点时 ``async_call`` 返回空 dict，实体安全降级。
+        """
+        # V4 端点实际 TYPE 为 proto3_day（当天应用流量排行）；
+        # protocol_flow 会被路由器回 2007 unknown TYPE。
+        return await self.async_call("monitor_app_flow", "show", {"TYPE": "proto3_day"})
+
+    async def get_terminal_stats(self) -> dict[str, Any]:
+        """按终端的今日流量/设备类型统计（V4 ``audit_terminal_stat``）。"""
+        return await self.async_call("audit_terminal_stat", "show", {})
+
+    async def get_dhcp6_leases(self) -> dict[str, Any]:
+        """IPv6 租约列表（V4 ``dhcp6_lease/client_list``）。"""
+        return await self.async_call("dhcp6_lease", "show", {"TYPE": "client_list"})
+
+    async def get_homepage(self, wans: list[str] | None = None) -> dict[str, Any]:
+        """Web 首页大盘聚合接口（V4 ``homepage``）。
+
+        TYPE 与 Web 4.0 首页卡片一一对应（均从真机前端 JS 里核实）：
+        sysstat=系统信息/固件详情；terminal=终端流量排行 TOP20；
+        app_flow=10 类应用流量分布；comprehensive_health=综合健康分
+        （路由体检结果）；connection_current=连接状态（TCP/UDP/有线/无线终端）；
+        wlan_health_overview=WLAN 健康概览（AP/无线终端）；wan_quality_history=
+        WAN 链路质量历史（时延/抖动/丢包率，按分钟采样）。
+
+        ``wan_quality_history`` 不带参数只返回默认路由 WAN 的样本，
+        这里按 ``wans`` 逐口带 ``quality_interface`` 再取一轮并合并。
+        单 TYPE 失败重试 2 次（与其他端点并发时偶发被路由器限流），
+        最终仍失败降级为空 dict。
+        """
+        results: dict[str, Any] = {}
+        for ttype in (
+            "sysstat",
+            "terminal",
+            "app_flow",
+            "comprehensive_health",
+            "connection_current",
+            "wlan_health_overview",
+            "wan_quality_history",
+        ):
+            for attempt in range(3):
+                try:
+                    res = await self.async_call(
+                        "homepage", "show", {"TYPE": ttype}
+                    )
+                    if isinstance(res, dict) and res:
+                        results[ttype] = res
+                        break
+                    # 空响应：重试（限流时路由器常回空）
+                    results[ttype] = {}
+                    if attempt == 2:
+                        LOGGER.warning("homepage TYPE=%s 空响应: %r", ttype, res)
+                except Exception as err:  # noqa: BLE001 — 单 TYPE 失败不拖垮整轮
+                    results[ttype] = {}
+                    if attempt == 2:
+                        LOGGER.warning("homepage TYPE=%s 调用失败: %r", ttype, err)
+                if attempt < 2:
+                    await asyncio.sleep(1)
+
+        # 链路质量逐口补齐：不带参数只有默认路由 WAN 的样本
+        # wans 可能是调用方传来的 set（configured_wans），切片前先转 list
+        wans = list(wans) if wans else []
+        if wans:
+            existing = results.get("wan_quality_history")
+            merged: list[Any] = []
+            if isinstance(existing, dict):
+                rows0 = existing.get("wan_quality_history")
+                if isinstance(rows0, list):
+                    merged = list(rows0)
+            elif isinstance(existing, list):
+                merged = list(existing)
+            seen = {
+                (r.get("interface"), r.get("timestamp"))
+                for r in merged
+                if isinstance(r, dict)
+            }
+            for wan in wans[:4]:
+                try:
+                    per = await self.async_call(
+                        "homepage",
+                        "show",
+                        {"TYPE": "wan_quality_history", "quality_interface": wan},
+                    )
+                except Exception:  # noqa: BLE001 — 单口失败不拖垮整轮
+                    per = {}
+                rows = (
+                    per.get("wan_quality_history", [])
+                    if isinstance(per, dict)
+                    else []
+                )
+                for row in rows:
+                    if not isinstance(row, dict):
+                        continue
+                    key = (row.get("interface"), row.get("timestamp"))
+                    if key not in seen:
+                        merged.append(row)
+                        seen.add(key)
+            results["wan_quality_history"] = {"wan_quality_history": merged}
+        return results
+
+    async def get_hardware_info(self) -> dict[str, Any]:
+        """硬件规格：CPU 型号/核心/主板/内存/硬盘/PCI（V4 ``hardwareinfo``）。"""
+        return await self.async_call("hardwareinfo", "show", {})
+
+    async def get_syscheck(self) -> dict[str, Any]:
+        """路由体检结果（扩展服务-工具箱-路由体检，``iksyscheck``）。
+
+        score=-1 表示从未体检或体检被清空；体检动作见 ``start_syscheck``。
+        """
+        return await self.async_call("iksyscheck", "show", {"TYPE": "data"})
+
+    async def start_syscheck(self) -> None:
+        """发起一次路由体检（等价于 Web「快速体检」按钮，约 30 秒出分）。"""
+        await self.async_call("iksyscheck", "start", {})
+
+    async def get_v4_extras(self) -> dict[str, Any]:
+        """Web 4.0 增值端点批量读取（只读）。
+
+        每个端点单独容错：老固件/无权限返回空 dict，实体安全降级。
+        端点均来自用户真机（192.168.2.1）验证过的func_name。
+        """
+        specs = {
+            "dhcp_overview": ("dhcp_server", "show", {}),
+            "dhcp_leases": ("dhcp_lease", "show", {}),
+            "static_routes": ("static_rt", "show", {}),
+            "route_table": ("static_rt_table", "show", {}),
+            "dnat": ("dnat", "show", {}),
+            "upnp_leases": ("upnpd_leases", "show", {}),
+            "upnp_config": ("upnpd", "show", {}),
+            "rule_tables": ("url_black", "show", {}),
+            "syslog": ("syslog-sysevent", "show", {}),
+            "dial_log": ("syslog-wanpppoe", "show", {}),
+            "terminal_log": ("audit_terminal_log", "show", {}),
+            "cflow": ("cflow", "show", {}),
+            "watchdog": ("watchdog", "show", {}),
+            "snmp": ("netsnmp", "show", {}),
+            "vrrp": ("vrrp_config", "show", {}),
+            "firewall_status": ("firewall", "show", {"TYPE": "status"}),
+        }
+        results: dict[str, Any] = {}
+        for name, (func, action, param) in specs.items():
+            try:
+                res = await self.async_call(func, action, param)
+                results[name] = res if isinstance(res, dict) else {}
+            except IkuaiLegacyAuthError:
+                raise
+            except Exception:
+                results[name] = {}
+        return results
+
+    async def async_wake(self, mac: str) -> None:
+        """经路由器向局域网设备发送网络唤醒魔术包（V4 ``wakeup/wake_mac``）。"""
+        await self.async_call("wakeup", "wake_mac", {"mac": mac.upper()})
 
     async def reboot(self) -> None:
         await self.async_call("reboots", "reboots", {})

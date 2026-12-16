@@ -243,6 +243,45 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     frag.get("system", {}),
                 )
 
+                # ---- 密码档扩展（V4 能力）：全局流量/网口链路/告警/测速 ----
+                if self.legacy is not None and self.legacy.available:
+                    (
+                        lan_res, warn_res, spd_res,
+                        flow_res, term_res, dhcp6_res,
+                        hw_res, extras_res, home_res, check_res,
+                    ) = await asyncio.gather(
+                        self.legacy.get_lan_overview(),
+                        self.legacy.get_warnings(),
+                        self.legacy.get_speedtest(),
+                        self.legacy.get_app_flow(),
+                        self.legacy.get_terminal_stats(),
+                        self.legacy.get_dhcp6_leases(),
+                        self.legacy.get_hardware_info(),
+                        self.legacy.get_v4_extras(),
+                        self.legacy.get_homepage(self._configured_wans),
+                        self.legacy.get_syscheck(),
+                        return_exceptions=True,
+                    )
+                    for name, val in (
+                        ("lan", lan_res), ("warnings", warn_res), ("speedtest", spd_res),
+                        ("app_flow", flow_res), ("terminal_stats", term_res),
+                        ("dhcp6", dhcp6_res), ("hardware", hw_res),
+                        ("syscheck", check_res),
+                    ):
+                        if isinstance(val, IkuaiLegacyAuthError):
+                            # 凭据失效：让整轮抛 ConfigEntryAuthFailed 拉起重新认证
+                            raise IkuaiAuthError(str(val)) from val
+                        frag["system"][name] = val if isinstance(val, dict) else {}
+                    if isinstance(extras_res, IkuaiLegacyAuthError):
+                        raise IkuaiAuthError(str(extras_res)) from extras_res
+                    frag["system"]["extras"] = extras_res if isinstance(extras_res, dict) else {}
+                    if isinstance(home_res, IkuaiLegacyAuthError):
+                        raise IkuaiAuthError(str(home_res)) from home_res
+                    if isinstance(home_res, Exception):
+                        # homepage 整体失败会清空首页大盘实体，必须留痕可查
+                        LOGGER.warning("iKuai homepage 聚合接口失败: %r", home_res)
+                    frag["system"]["homepage"] = home_res if isinstance(home_res, dict) else {}
+
             # ---- clients 档（终端/流量/DHCP/在线记录）----
             if self._tier_due("clients", self.clients_interval):
                 res = await asyncio.gather(
@@ -323,6 +362,20 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 msg_res, presence_res, system_log_res, ddns_res, wifi_log_res
             ),
             "legacy": {"arp_filter": None, "stream_control": None},
+            # 密码档扩展（V4 能力，老固件/令牌档为空 dict，实体安全降级）
+            "global_stream": {},
+            "ports": {},
+            "warnings": {"total": 0, "levels": {}, "bind_status": None},
+            "speedtest": {},
+            # 第一梯队 V4 扩展（老固件/令牌档为空，实体安全降级）
+            "app_flow": {},
+            "terminal_stats": {},
+            "dhcp6": {},
+            # Web 4.0 增值端点（老固件/令牌档为空，实体安全降级）
+            "hardware": {},
+            "extras": {},
+            "homepage": {},
+            "syscheck": {},
         }
 
         data["interfaces"] = self._parse_interfaces(iface_res, v6_res)
@@ -332,6 +385,41 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "total": len(wan_lines),
         }
         data["configured_wans"] = self._configured_wans_now(iface_res)
+
+        # 密码档扩展数据的清洗（未采集/老固件时安全回落）
+        lan_overview = system.get("lan") or {}
+        data["global_stream"] = (
+            lan_overview.get("stream") if isinstance(lan_overview.get("stream"), dict) else {}
+        )
+        data["ports"] = (
+            lan_overview.get("ether_info")
+            if isinstance(lan_overview.get("ether_info"), dict)
+            else {}
+        )
+        warn_raw = system.get("warnings") or {}
+        warn_rows = [r for r in warn_raw.get("level_total", []) if isinstance(r, dict)]
+        data["warnings"] = {
+            "total": sum(int(r.get("count") or 0) for r in warn_rows),
+            "levels": {str(r.get("level")): r.get("count") for r in warn_rows},
+            "bind_status": warn_raw.get("bind_status"),
+        }
+        spd_raw = system.get("speedtest") or {}
+        recent = spd_raw.get("recent_data") if isinstance(spd_raw, dict) else None
+        data["speedtest"] = recent if isinstance(recent, dict) else {}
+
+        # V4 扩展：应用流量/终端统计/IPv6 租约，原样留给实体解析
+        data["app_flow"] = system.get("app_flow") or {}
+        data["terminal_stats"] = system.get("terminal_stats") or {}
+        data["dhcp6"] = system.get("dhcp6") or {}
+
+        # Web 4.0 增值端点：硬件信息 + 批量 extras，原样留给实体解析
+        hw = system.get("hardware") or {}
+        data["hardware"] = (hw.get("hardwareinfo") if isinstance(hw, dict) else None) or {}
+        data["extras"] = system.get("extras") or {}
+        # Web 首页大盘（homepage）：sysstat/terminal/app_flow 等原样留给实体解析
+        data["homepage"] = system.get("homepage") or {}
+        # 路由体检明细（iksyscheck），综合健康分同源
+        data["syscheck"] = system.get("syscheck") or {}
 
         online_map = self._parse_clients(clients_res)
         data["clients_online"] = online_map
@@ -924,22 +1012,31 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         看到两个开关变灰，永远不会被提示重新登录。
         """
         assert self.legacy is not None
-        arp, stream = await asyncio.gather(
+        arp, stream, upnp = await asyncio.gather(
             self.legacy.get_arp_options(),
             self.legacy.get_stream_control(),
+            self.legacy.get_upnp_config(),
             return_exceptions=True,
         )
-        for item in (arp, stream):
+        for item in (arp, stream, upnp):
             if isinstance(item, IkuaiLegacyAuthError):
                 raise ConfigEntryAuthFailed(f"iKuai 传统接口凭据失效: {item}") from item
-        return {
+        upnp_row = (
+            ((upnp.get("data") or [{}])[0] if isinstance(upnp, dict) else {}) or {}
+        )
+        legacy_state = {
             "arp_filter": None
             if isinstance(arp, Exception) or not arp
             else _to_int(arp.get("arp_filter")) == 1,
             "stream_control": None
             if isinstance(stream, Exception) or not stream
             else _to_int(stream.get("stream_ctl_mode")) == 1,
+            # IkuaiLegacySwitch 以 _key="upnp" 读取，键名保持一致
+            "upnp": None
+            if isinstance(upnp, Exception) or not upnp
+            else str(upnp_row.get("enabled", "")).lower() == "yes",
         }
+        return legacy_state
 
     # ------------------------------------------------------------------ 辅助
     @property

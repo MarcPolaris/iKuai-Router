@@ -161,10 +161,94 @@
         "name": "{iface} IPv4 address"
       },
       "iface_wan_uptime": {
-        "name": "{iface} connection uptime"
+        "name": "{iface} uptime"
       },
       "overview": {
-        "name": "Router overview"
+        "name": "Health score"
+      },
+      "global_connections": {
+        "name": "Global connections"
+      },
+      "global_download": {
+        "name": "Global download speed"
+      },
+      "global_upload": {
+        "name": "Global upload speed"
+      },
+      "global_total_down": {
+        "name": "Global total download"
+      },
+      "global_total_up": {
+        "name": "Global total upload"
+      },
+      "warnings": {
+        "name": "Warnings"
+      },
+      "speedtest_download": {
+        "name": "Speedtest download"
+      },
+      "app_flow_top": {
+        "name": "Top app by traffic"
+      },
+      "terminal_types": {
+        "name": "Terminal types"
+      },
+      "dhcp6_leases": {
+        "name": "IPv6 leases"
+      },
+      "tcp_connections": {
+        "name": "TCP connections"
+      },
+      "udp_connections": {
+        "name": "UDP connections"
+      },
+      "wired_terminals": {
+        "name": "Wired terminals"
+      },
+      "wireless_terminals": {
+        "name": "Wireless terminals"
+      },
+      "wlan_health": {
+        "name": "WLAN health overview"
+      },
+      "wan_quality": {
+        "name": "{iface} link quality"
+      },
+      "hardware_info": {
+        "name": "Hardware info"
+      },
+      "vrrp_status": {
+        "name": "VRRP status"
+      },
+      "dhcp_overview": {
+        "name": "DHCP service"
+      },
+      "static_route_count": {
+        "name": "Static routes"
+      },
+      "route_table_count": {
+        "name": "Route table entries"
+      },
+      "upnp_lease_count": {
+        "name": "UPnP mappings"
+      },
+      "dnat_count": {
+        "name": "Port mappings"
+      },
+      "rule_stats": {
+        "name": "Rule stats"
+      },
+      "log_stats": {
+        "name": "Log stats"
+      },
+      "cflow_today": {
+        "name": "Today's connections"
+      },
+      "snmp_status": {
+        "name": "SNMP service"
+      },
+      "watchdog_status": {
+        "name": "Watchdog"
       }
     },
     "binary_sensor": {
@@ -177,16 +261,22 @@
       "log_disk_low": {
         "name": "Low log storage"
       },
-      "firmware_update": {
-        "name": "Firmware update available"
-      },
       "wan_connectivity": {
         "name": "{iface} connectivity"
+      },
+      "port_link": {
+        "name": "{port} link"
+      },
+      "firewall_status": {
+        "name": "Firewall"
       }
     },
     "switch": {
       "mac_rule": {
         "name": "MAC rule"
+      },
+      "dnat_rule": {
+        "name": "Port mapping {rule_id}"
       }
     },
     "select": {
@@ -215,6 +305,12 @@
       },
       "mac_unblock": {
         "name": "Delete MACs from input"
+      },
+      "speedtest": {
+        "name": "Start speedtest"
+      },
+      "syscheck": {
+        "name": "Router health check"
       }
     },
     "event": {

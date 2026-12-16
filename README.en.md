@@ -169,8 +169,11 @@ Then open **Configure** to adjust options:
 | CPU / memory / disk thresholds | 85 / 90 / 90 % | Drives the corresponding binary sensors |
 | Enable legacy API | off | Upgrade a token-only setup to full read/write by adding the admin username and password |
 
-All entities are grouped by device; group names align with the iKuai web UI
-top-level menus (系统概览 / 网络接口 / 策略中心 / 系统管理 / 终端监控).
+All entities are grouped by device; group names align with the iKuai OS 4.0 web
+UI top-level menus (System overview / Monitoring / Network configuration /
+Policy Center / System management / Extension services / Log & alerts /
+Client monitor). Password-auth V4 endpoints degrade to unavailable on
+older firmware or token-only setups without affecting anything else.
 
 ### Entities
 
@@ -178,55 +181,83 @@ Entities are grouped under one hub device plus a few sub-devices, linked with
 `via_device`. Counts below are from the reference setup (2 WAN, 1 LAN, 1 disk,
 no wireless).
 
-#### System overview (hub device — router)
+#### System overview (hub device — router, mirrors the web dashboard)
 
-CPU usage, memory usage, uptime, online clients, connection count, upload and
-download speed, total upload / download, WAN IP.
+**Health score** (0-100, sourced from the router health check under
+Extension services → Toolkit → Router health check, identical to what the web
+UI shows; attributes carry the last check time, abnormal count, per-item check
+detail and full firmware info from the web `sysstat` card. Shows unknown until
+a check has been run — press the "Router health check" button to score it).
+Uptime, online clients, connection count, upload/download speed, WAN IP,
+today's traffic (attributes carry the **TOP20 terminal traffic ranking**,
+matching the web dashboard card).
+Web "connection status" card: TCP connections, UDP connections, wired
+terminals, wireless terminals.
+Web "WLAN health" card: total APs (attributes carry online/offline APs,
+2.4G/5G client distribution and client health, high-interference / high-load
+APs).
+Per-WAN "link quality": live latency in ms (attributes carry jitter and packet
+loss); the number of WAN sensors follows the router configuration (only wan1
+configured → only one wan1 sensor).
+Per lan/wan interface live rate, totals, connection count, IPv4 address,
+uptime and connectivity, plus the per-WAN "reconnect" buttons (virtual ports
+such as vnet stay under Network configuration).
 
-Binary sensors: high CPU load, high memory usage, low log storage.
+#### Monitoring center
 
-Events: client presence (online / offline), system log, DDNS log, wireless log,
-message center.
+Load & traffic: CPU usage, memory usage, total upload/download.
+Global: connections, upload/download rate, cumulative upload/download.
+Behavior insight: top app by traffic (attributes carry the **10-category app
+traffic distribution**, matching the web "app/protocol ranking" card),
+today's connections.
+Binary sensors: high CPU load, high memory usage. Events: client presence.
 
-#### Network interfaces (`via_device` → router)
+#### Network configuration
 
-For every interface: up/down rate, total up/down, connection count and IPv4
-address. Each WAN also gets a **connectivity** binary sensor and an **uptime**
-sensor, so a dropped line shows up immediately.
-Also includes the **DHCP static binding count** (web: Network Settings → DHCP
-service → static assignments) and one **WAN reconnect** button per WAN.
-
-> Entities for backup WANs are **disabled by default** — only the link-status
-> sensor is exposed to keep the entity list readable.
+DHCP service (enabled server count; leases and static bindings in attributes),
+IPv6 leases, DHCP static binding count, static routes, route table entries.
+One link binary sensor per physical port (eth0/eth1/…, speed/duplex/MAC in
+attributes). Live rate/connections/IPv4 of virtual ports such as vnet also live
+in this group.
+Online AP count (only on devices with wireless APs).
 
 #### Policy Center
 
-Aligned with the iKuai web "Policy Center": global MAC access-control mode
-(blacklist/whitelist select) and one switch per MAC rule. Switches are added and
-removed automatically when you edit rules on the router.
-"Block unbound MACs" and "smart stream control" map to the settings in the web
-"Policy Center → ARP protection → ARP binding" page.
-
-Also includes "Block MACs from input" / "Delete MACs from input" buttons paired
-with the MAC input entity: type a MAC, press Block; to unblock, just switch the
-corresponding rule off — the delete button only removes rules for the typed MACs.
+Global MAC access-control mode (blacklist/whitelist select) and one switch per
+MAC rule, added/removed automatically when you edit rules on the router.
+"Block unbound MACs" and "smart stream control" map to the web "Policy Center →
+ARP protection → ARP binding" page.
+Terminal type count, rule stats, UPnP mappings and port mappings.
+"Block MACs from input" / "Delete MACs from input" buttons paired with the MAC
+input entity.
 
 #### System management
 
 Firmware version, firmware update status, firmware update available, latest
-backup, disks (only when present).
+backup, hardware info (CPU model; cores/mainboard/memory/disk/PCI in attributes),
+VRRP status, disks (when present), CPU temperature, low log storage binary sensor.
+Buttons: check for firmware updates, start firmware upgrade (really flashes the
+firmware and reboots the router, interrupting the network for a few minutes),
+back up configuration, reboot router.
 
-Buttons: check for firmware updates, start firmware upgrade (same call as the
-web "Upgrade now" button — it really flashes the firmware and reboots the router,
-interrupting the network for a few minutes; pick your moment), back up
-configuration, reboot router.
+#### Extension services (password auth + iKuai OS 4.x only)
+
+Recent speedtest download (per-WAN results in attributes) plus a "Start
+speedtest" button (auto-picks a healthy WAN port with an IP). SNMP service
+status and watchdog status.
+
+#### Logs & alerts
+
+Warning count, log stats (system log count; dial/terminal log counts and latest
+entries in attributes), message center events (mirrors the web "Logs & alerts"
+page: user/feature/system logs, message notifications and alarm info).
 
 #### Client monitor (only when clients are tracked)
 
-Today's total traffic (Top 10 ranking in the attributes).
 Each tracked client becomes a `device_tracker` using the router as source. State
 is `home` / `not_home`, attributes include IP, MAC, vendor and, for wireless
-clients, SSID and signal. Use **entity settings → advanced** to attach a zone.
+clients, SSID and signal. Each client also gets download/upload rate sensors and
+an online binary sensor. Use **entity settings → advanced** to attach a zone.
 
 ### Services
 

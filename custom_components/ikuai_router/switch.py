@@ -26,8 +26,42 @@ async def async_setup_entry(
             [
                 IkuaiLegacySwitch(coordinator, "arp_filter"),
                 IkuaiLegacySwitch(coordinator, "stream_control"),
+                IkuaiLegacySwitch(coordinator, "upnp"),
             ]
         )
+
+    # -------------------------------------------------- 端口映射动态开关（密码档）
+    @callback
+    def _sync_dnat() -> None:
+        raw = (coordinator.data or {}).get("extras", {}).get("dnat")
+        if not isinstance(raw, dict):
+            return  # 令牌档或本轮 extras 拉取失败：不动现有实体
+        rows = [r for r in (raw.get("data") or []) if isinstance(r, dict)]
+
+        new_entities = []
+        for rule in rows:
+            rule_id = str(rule.get("id", ""))
+            if not rule_id:
+                continue
+            uid = f"{coordinator.gwid}_dnat_{rule_id}"
+            if uid not in added:
+                new_entities.append(IkuaiDnatRuleSwitch(coordinator, rule_id, uid))
+                added.add(uid)
+        if new_entities:
+            async_add_entities(new_entities)
+
+        registry = er.async_get(hass)
+        for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
+            if entity.domain != "switch" or "_dnat_" not in (entity.unique_id or ""):
+                continue
+            valid = {f"{coordinator.gwid}_dnat_{str(r.get('id'))}" for r in rows}
+            if entity.unique_id not in valid:
+                LOGGER.debug("移除已删除的端口映射实体 %s", entity.entity_id)
+                registry.async_remove(entity.entity_id)
+                added.discard(entity.unique_id)
+
+    _sync_dnat()
+    entry.async_on_unload(coordinator.async_add_listener(_sync_dnat))
 
     # -------------------------------------------------- MAC 规则动态开关
     @callback
@@ -55,6 +89,66 @@ async def async_setup_entry(
 
     _sync_rules()
     entry.async_on_unload(coordinator.async_add_listener(_sync_rules))
+
+
+class IkuaiDnatRuleSwitch(IkuaiEntity, SwitchEntity):
+    """一条端口映射（dnat）规则的启用开关：家庭自动化里开关某条映射。"""
+
+    _attr_translation_key = "dnat_rule"
+    _attr_icon = "mdi:lan"
+
+    def __init__(self, coordinator: IkuaiCoordinator, rule_id: str, uid: str) -> None:
+        super().__init__(coordinator, security_device(coordinator), f"dnat_{rule_id}")
+        self._attr_unique_id = uid
+        self._rule_id = rule_id
+
+    @property
+    def _rule(self) -> dict[str, Any]:
+        raw = (self.coordinator.data or {}).get("extras", {}).get("dnat")
+        if not isinstance(raw, dict):
+            return {}
+        for r in raw.get("data") or []:
+            if isinstance(r, dict) and str(r.get("id")) == self._rule_id:
+                return r
+        return {}
+
+    @property
+    def name(self) -> str | None:
+        rule = self._rule
+        return rule.get("tagname") or rule.get("comment") or f"端口映射 {self._rule_id}"
+
+    @property
+    def is_on(self) -> bool:
+        return str(self._rule.get("enabled", "")).lower() == "yes"
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._set(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._set(False)
+
+    async def _set(self, value: bool) -> None:
+        legacy = self.coordinator.legacy
+        if legacy is None:
+            return
+        await legacy.set_dnat_rule_enabled(int(self._rule_id), value)
+        await self.coordinator.async_request_refresh()
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        rule = self._rule
+        if not rule:
+            return {}
+        return {
+            "comment": rule.get("comment"),
+            "protocol": rule.get("protocol"),
+            "external_port": rule.get("wan_port"),
+            "internal": (
+                f"{rule.get('lan_addr')}:{rule.get('lan_port')}" if rule.get("lan_addr") else None
+            ),
+            "interface": rule.get("interface"),
+            "rule_id": self._rule_id,
+        }
 
 
 class IkuaiMacRuleSwitch(IkuaiEntity, SwitchEntity):
@@ -118,6 +212,7 @@ class IkuaiLegacySwitch(IkuaiEntity, SwitchEntity):
     _META = {
         "arp_filter": {"icon": "mdi:account-lock", "name": "非绑定 MAC 禁止上网"},
         "stream_control": {"icon": "mdi:network-outline", "name": "智能流控"},
+        "upnp": {"icon": "mdi:lan-connect", "name": "UPnP 服务"},
     }
 
     def __init__(self, coordinator: IkuaiCoordinator, key: str) -> None:
@@ -153,6 +248,11 @@ class IkuaiLegacySwitch(IkuaiEntity, SwitchEntity):
             await legacy.set_arp_filter(value)
             state = await legacy.get_arp_options()
             new_value = state.get("arp_filter") == 1
+        elif self._key == "upnp":
+            await legacy.set_upnp(value)
+            cfg = await legacy.get_upnp_config()
+            row = ((cfg or {}).get("data") or [{}])[0]
+            new_value = str(row.get("enabled", "")).lower() == "yes"
         else:
             await legacy.set_stream_control(value)
             state = await legacy.get_stream_control()

@@ -26,10 +26,12 @@ from .const import (
 from .coordinator import IkuaiCoordinator, normalize_mac
 from .entity import (
     IkuaiEntity,
+    clients_device,
+    compact,
+    device_for_key,
     dig,
-    interfaces_device,
-    maintenance_device,
     main_device,
+    network_config_device,
     system,
 )
 
@@ -50,6 +52,12 @@ def _threshold(entry: ConfigEntry, key: str, default: int) -> float:
         return float(default)
 
 
+def _firewall_enabled(data: dict[str, Any]) -> bool | None:
+    """防火墙总开关（firewall TYPE=status：1 开 / 0 关）；无数据返回 None→unknown。"""
+    value = dig(data, "extras", "firewall_status", "status")
+    return None if value is None else int(value) == 1
+
+
 ALERT_SENSORS: Final = (
     IkuaiBinaryDescription(
         key="cpu_high",
@@ -68,8 +76,7 @@ ALERT_SENSORS: Final = (
         is_on_fn=lambda d, e: (system(d).get("memory_usage") or 0)
         >= _threshold(e, CONF_MEM_THRESHOLD, DEFAULT_MEM_THRESHOLD),
         attr_fn=lambda d: dict(system(d).get("memory_detail") or {}),
-    ),
-    IkuaiBinaryDescription(
+    ),    IkuaiBinaryDescription(
         key="log_disk_low",
         translation_key="log_disk_low",
         icon="mdi:harddisk-remove",
@@ -79,14 +86,12 @@ ALERT_SENSORS: Final = (
         attr_fn=lambda d: dict(system(d).get("log_disk") or {}),
     ),
     IkuaiBinaryDescription(
-        key="firmware_update",
-        translation_key="firmware_update",
-        icon="mdi:package-up",
-        device_class=BinarySensorDeviceClass.UPDATE,
+        key="firewall_status",
+        translation_key="firewall_status",
+        icon="mdi:shield-outline",
         entity_category=EntityCategory.DIAGNOSTIC,
-        in_maintenance=True,
-        is_on_fn=lambda d, e: bool(d["maintenance"].get("new_version_available")),
-        attr_fn=lambda d: dict(d["maintenance"]["detail"]),
+        is_on_fn=lambda d, e: _firewall_enabled(d),
+        attr_fn=lambda d: {"raw": dig(d, "extras", "firewall_status", "status")},
     ),
 )
 
@@ -104,6 +109,11 @@ async def async_setup_entry(
         if iface.get("is_wan"):
             entities.append(IkuaiWanConnectivitySensor(coordinator, iface_name))
 
+    # 密码档 V4 扩展：每物理网口的链路状态（ether_info）
+    for port_name, port in (coordinator.data or {}).get("ports", {}).items():
+        if isinstance(port, dict):
+            entities.append(IkuaiPortLinkSensor(coordinator, port_name))
+
     if entry.options.get(CONF_ENABLE_CLIENTS):
         for mac in entry.options.get(CONF_TRACKERS) or {}:
             mac = normalize_mac(mac)
@@ -119,7 +129,7 @@ class IkuaiAlertSensor(IkuaiEntity, BinarySensorEntity):
     entity_description: IkuaiBinaryDescription
 
     def __init__(self, coordinator: IkuaiCoordinator, desc: IkuaiBinaryDescription) -> None:
-        device = maintenance_device(coordinator) if desc.in_maintenance else main_device(coordinator)
+        device = device_for_key(coordinator, desc.key, "maintenance" if desc.in_maintenance else "main")
         super().__init__(coordinator, device, f"alert_{desc.key}")
         self.entity_description = desc
 
@@ -141,7 +151,8 @@ class IkuaiWanConnectivitySensor(IkuaiEntity, BinarySensorEntity):
     _attr_translation_key = "wan_connectivity"
 
     def __init__(self, coordinator: IkuaiCoordinator, iface_name: str) -> None:
-        super().__init__(coordinator, interfaces_device(coordinator), f"wan_conn_{iface_name}")
+        # 线路状态跟随接口实体并入「系统概览」（对齐 Web 首页接口卡片）
+        super().__init__(coordinator, main_device(coordinator), f"wan_conn_{iface_name}")
         self._iface_name = iface_name
         self._attr_translation_placeholders = {"iface": iface_name}
         self._attr_icon = "mdi:wan"
@@ -167,6 +178,45 @@ class IkuaiWanConnectivitySensor(IkuaiEntity, BinarySensorEntity):
         }
 
 
+class IkuaiPortLinkSensor(IkuaiEntity, BinarySensorEntity):
+    """物理网口链路状态（V4 ether_info；速率/双工/驱动进属性）。
+
+    虚拟机网卡 speed 为 -1，属正常；链路是唯一可靠信号。
+    """
+
+    _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+    _attr_translation_key = "port_link"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: IkuaiCoordinator, port: str) -> None:
+        super().__init__(coordinator, network_config_device(coordinator), f"port_link_{port}")
+        self._port = port
+        self._attr_translation_placeholders = {"port": port}
+        self._attr_icon = "mdi:ethernet"
+
+    @property
+    def _info(self) -> dict[str, Any]:
+        return (self.coordinator.data or {}).get("ports", {}).get(self._port, {})
+
+    @property
+    def is_on(self) -> bool:
+        return bool((self.coordinator.data or {}).get("ports", {}).get(self._port, {}).get("link"))
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        info = self._info
+        return compact(
+            {
+                "interface": info.get("interface"),
+                "speed": info.get("speed"),
+                "duplex": info.get("duplex"),
+                "mac": info.get("mac"),
+                "model": info.get("model"),
+                "driver": info.get("driver"),
+            }
+        )
+
+
 class IkuaiClientOnlineSensor(IkuaiEntity, BinarySensorEntity):
     """终端在线状态（带离线宽限）。"""
 
@@ -174,7 +224,7 @@ class IkuaiClientOnlineSensor(IkuaiEntity, BinarySensorEntity):
     _attr_has_entity_name = False
 
     def __init__(self, coordinator: IkuaiCoordinator, mac: str) -> None:
-        super().__init__(coordinator, main_device(coordinator), f"client_online_{mac}")
+        super().__init__(coordinator, clients_device(coordinator), f"client_online_{mac}")
         self._mac = mac
 
     @property
