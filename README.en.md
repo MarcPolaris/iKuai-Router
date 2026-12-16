@@ -26,11 +26,6 @@ signs in with the router admin password over the legacy `/Action/call` API,
 giving the same full read/write control as the router web UI; alternatively an
 OpenAPI token can be used for read-only access (compatible with older configs).
 
-The design borrows from [PraxiGEN/ha_ikuai_connect](https://github.com/PraxiGEN/ha_ikuai_connect)
-(token authentication) and [dscao/ikuai](https://github.com/dscao/ikuai) (legacy
-`/Action/call` control), whose login and control flow forms the default primary
-channel of this integration.
-
 ### Contents
 
 | <div align="center">Section</div> | <div align="center">What's inside</div> |
