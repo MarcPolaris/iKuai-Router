@@ -161,13 +161,22 @@ Then open **Configure** to adjust options:
 
 | <div align="center">Option</div> | <div align="center">Default</div> | <div align="center">Description</div> |
 | :-- | :-- | :-- |
-| Scan interval | 15 s | 10–30 s recommended; lower values load the router |
 | Tracked clients | none | Multi-select of online clients; only these get a `device_tracker` |
 | Add trackers manually | empty | Comma-separated **names or MACs** for devices that are currently offline |
 | Create rate/online entities for tracked clients | off | +3 entities per tracked client |
 | Offline grace | 2 min | Keeps `home` briefly so automations don't flap |
+| Scan interval | 15 s | Master interval: fallback when a per-tier interval is not set |
+| System/interface/storage interval | 60 s | Slow-changing data: system status, ports, storage, firmware checks |
+| Client/traffic interval | 15 s | Real-time data: client presence, rates, traffic |
+| Log/event interval | 30 s | Log and event fetching |
 | CPU / memory / disk thresholds | 85 / 90 / 90 % | Drives the corresponding binary sensors |
 | Enable legacy API | off | Upgrade a token-only setup to full read/write by adding the admin username and password |
+
+Polling is **tiered**: each tier fetches on its own interval and reuses cached
+data between runs; the coordinator heartbeat is the fastest tier. Keep the
+system tier conservative (default 60 s) to avoid needless load on the router.
+The config entry title follows the router's **device name** shown on the web
+System overview / basic settings page; the main device name stays fixed.
 
 All entities are grouped by device; group names align with the iKuai OS 4.0 web
 UI top-level menus (System overview / Monitoring / Network configuration /
@@ -190,7 +199,8 @@ detail and full firmware info from the web `sysstat` card. Shows unknown until
 a check has been run — press the "Router health check" button to score it).
 Uptime, online clients, connection count, upload/download speed, WAN IP,
 today's traffic (attributes carry the **TOP20 terminal traffic ranking**,
-matching the web dashboard card).
+matching the web dashboard card; declared as DATA_SIZE so k/M/G units can be
+switched in the more-info dialog).
 Web "connection status" card: TCP connections, UDP connections, wired
 terminals, wireless terminals.
 Web "WLAN health" card: total APs (attributes carry online/offline APs,
@@ -200,8 +210,8 @@ Per-WAN "link quality": live latency in ms (attributes carry jitter and packet
 loss); the number of WAN sensors follows the router configuration (only wan1
 configured → only one wan1 sensor).
 Per lan/wan interface live rate, totals, connection count, IPv4 address,
-uptime and connectivity, plus the per-WAN "reconnect" buttons (virtual ports
-such as vnet stay under Network configuration).
+online duration and connectivity, plus the per-WAN "reconnect" buttons (virtual
+ports such as vnet stay under Network configuration).
 
 #### Monitoring center
 
@@ -228,6 +238,11 @@ MAC rule, added/removed automatically when you edit rules on the router.
 "Block unbound MACs" and "smart stream control" map to the web "Policy Center →
 ARP protection → ARP binding" page.
 Terminal type count, rule stats, UPnP mappings and port mappings.
+**Port mapping switches & details**: one switch per port-mapping rule
+(enable/disable takes effect immediately); the port-mapping count sensor lists
+all rules in attributes (WAN interface/protocol/external port/internal
+address), and switches follow rule changes on the router automatically.
+Firewall status (read-only, mirrors the web firewall master switch).
 "Block MACs from input" / "Delete MACs from input" buttons paired with the MAC
 input entity.
 
