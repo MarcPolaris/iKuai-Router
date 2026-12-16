@@ -43,7 +43,6 @@ BUTTONS: Final = (
         translation_key="reboot",
         icon="mdi:restart",
         device_class=ButtonDeviceClass.RESTART,
-        entity_category=EntityCategory.CONFIG,
         action="reboot",
         notify="已提交重启请求，路由器将在约 1 分钟后重启。",
     ),
@@ -65,7 +64,6 @@ BUTTONS: Final = (
         key="start_upgrade",
         translation_key="start_upgrade",
         icon="mdi:cloud-download",
-        entity_category=EntityCategory.CONFIG,
         action="start_upgrade",
         notify="已开始固件升级，请勿断电。",
     ),
@@ -345,7 +343,6 @@ class IkuaiWanReconnectButton(IkuaiEntity, ButtonEntity):
         self._attr_translation_key = "reconnect_wan"
         self._attr_translation_placeholders = {"wan": iface_name.upper()}
         self._attr_icon = "mdi:wan"
-        self._attr_entity_category = EntityCategory.CONFIG
 
     @property
     def unique_id(self) -> str | None:

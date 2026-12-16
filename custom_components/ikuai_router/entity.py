@@ -178,7 +178,7 @@ _GROUP_OF_KEY: dict[str, str] = {
     "temperature": "maintenance", "firmware_version": "maintenance",
     "upgrade_status": "maintenance", "latest_backup": "maintenance",
     "cpu_high": "monitoring", "memory_high": "monitoring",
-    "log_disk_low": "maintenance", "firmware_update": "maintenance",
+    "log_disk_low": "maintenance",
     "reboot": "maintenance", "check_upgrade": "maintenance",
     "backup": "maintenance", "start_upgrade": "maintenance",
     # 扩展服务

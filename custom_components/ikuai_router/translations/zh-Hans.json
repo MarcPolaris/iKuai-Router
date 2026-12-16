@@ -261,9 +261,6 @@
       "log_disk_low": {
         "name": "日志分区空间不足"
       },
-      "firmware_update": {
-        "name": "固件有更新"
-      },
       "wan_connectivity": {
         "name": "{iface} 线路状态"
       },

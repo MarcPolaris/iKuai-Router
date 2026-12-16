@@ -31,6 +31,7 @@ from .entity import (
     device_for_key,
     dig,
     main_device,
+    network_config_device,
     system,
 )
 
@@ -78,16 +79,6 @@ ALERT_SENSORS: Final = (
         entity_category=EntityCategory.DIAGNOSTIC,
         is_on_fn=lambda d, e: (dig(d, "system", "log_disk", "use_percent") or 0) >= 90,
         attr_fn=lambda d: dict(system(d).get("log_disk") or {}),
-    ),
-    IkuaiBinaryDescription(
-        key="firmware_update",
-        translation_key="firmware_update",
-        icon="mdi:package-up",
-        device_class=BinarySensorDeviceClass.UPDATE,
-        entity_category=EntityCategory.DIAGNOSTIC,
-        in_maintenance=True,
-        is_on_fn=lambda d, e: bool(d["maintenance"].get("new_version_available")),
-        attr_fn=lambda d: dict(d["maintenance"]["detail"]),
     ),
 )
 
