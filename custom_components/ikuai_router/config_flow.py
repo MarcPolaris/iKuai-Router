@@ -247,6 +247,131 @@ class IkuaiRouterConfigFlow(ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """重新配置已有条目：旁路由换 IP / 改账号密码，不必删掉重建。"""
+        entry = self._get_reconfigure_entry()
+        errors: dict[str, str] = {}
+
+        # 凭据以 options 优先（与 __init__.py 的读取顺序一致），保证表单里
+        # 预填的就是当前真正生效的值
+        current_username = entry.options.get(CONF_LEGACY_USERNAME) or entry.data.get(
+            CONF_LEGACY_USERNAME, ""
+        )
+        current_password = entry.options.get(CONF_LEGACY_PASSWORD) or entry.data.get(
+            CONF_LEGACY_PASSWORD, ""
+        )
+        current_token = entry.data.get(CONF_TOKEN, "")
+        current_verify_ssl = bool(entry.data.get(CONF_VERIFY_SSL, False))
+
+        if user_input is not None:
+            host = user_input[CONF_HOST].strip()
+            username = (user_input.get(CONF_LEGACY_USERNAME) or "").strip()
+            password = user_input.get(CONF_LEGACY_PASSWORD) or ""
+            token = (user_input.get(CONF_TOKEN) or "").strip()
+            verify_ssl = bool(user_input.get(CONF_VERIFY_SSL, False))
+            session = async_get_clientsession(self.hass, verify_ssl=verify_ssl)
+
+            base_url: str | None = None
+
+            if username and password:
+                # 密码档：逐个协议尝试登录，成功即以该协议作为新的 base_url
+                for scheme in ("https", "http"):
+                    client = IkuaiLegacyClient(
+                        session, f"{scheme}://{host}", username, password, verify_ssl
+                    )
+                    if await client.async_login():
+                        info = await client.get_system()
+                        sysinfo = info.get("sysinfo", {}) if isinstance(info, dict) else {}
+                        if sysinfo:
+                            base_url = f"{scheme}://{host}"
+                            break
+                if not base_url:
+                    errors["base"] = "invalid_auth"
+            elif token:
+                try:
+                    base_url, _info, _headers = await async_detect_base_url(
+                        session, host, token, verify_ssl
+                    )
+                except IkuaiAuthError:
+                    errors["base"] = "invalid_auth"
+                except IkuaiConnectionError:
+                    errors["base"] = "cannot_connect"
+                except IkuaiApiError:
+                    errors["base"] = "unsupported_firmware"
+                except Exception:  # noqa: BLE001
+                    LOGGER.exception("iKuai 重新配置校验异常")
+                    errors["base"] = "unknown"
+            else:
+                errors["base"] = "auth_required"
+
+            if not errors:
+                assert base_url is not None
+                new_data: dict[str, Any] = {
+                    **entry.data,
+                    CONF_HOST: host,
+                    CONF_BASE_URL: base_url,
+                    CONF_VERIFY_SSL: verify_ssl,
+                }
+                new_options: dict[str, Any] = {**entry.options}
+                if username and password:
+                    # 密码档：凭据同时写 data 和 options。__init__.py 里
+                    # options 优先，只写 data 会被 options 里的旧密码盖掉。
+                    new_data[CONF_LEGACY_USERNAME] = username
+                    new_data[CONF_LEGACY_PASSWORD] = password
+                    new_data.pop(CONF_TOKEN, None)
+                    new_options[CONF_LEGACY_USERNAME] = username
+                    new_options[CONF_LEGACY_PASSWORD] = password
+                else:
+                    # 令牌档：两边旧的账号密码都要清掉，否则 __init__.py
+                    # 仍会按密码档登录，新令牌不生效。
+                    new_data[CONF_TOKEN] = token
+                    new_data.pop(CONF_LEGACY_USERNAME, None)
+                    new_data.pop(CONF_LEGACY_PASSWORD, None)
+                    new_options.pop(CONF_LEGACY_USERNAME, None)
+                    new_options.pop(CONF_LEGACY_PASSWORD, None)
+
+                # 同一台路由器的 gwid 不变，unique_id 不动；这里不能调用
+                # _abort_if_unique_id_configured —— 它会把当前条目自己当成重复。
+                return self.async_update_reload_and_abort(
+                    entry,
+                    data=new_data,
+                    options=new_options,
+                )
+
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        CONF_HOST, default=entry.data.get(CONF_HOST, "192.168.2.1")
+                    ): str,
+                    vol.Optional(
+                        CONF_LEGACY_USERNAME, default=current_username
+                    ): str,
+                    vol.Optional(
+                        CONF_LEGACY_PASSWORD, default=current_password
+                    ): selector.TextSelector(
+                        selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+                    ),
+                    vol.Optional(
+                        CONF_TOKEN, default=current_token
+                    ): selector.TextSelector(
+                        selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+                    ),
+                    vol.Optional(
+                        CONF_VERIFY_SSL, default=current_verify_ssl
+                    ): bool,
+                }
+            ),
+            errors=errors,
+            description_placeholders={
+                "password_help": PASSWORD_HELP,
+                "token_help": TOKEN_HELP,
+            },
+        )
+
     @staticmethod
     @callback
     def async_get_options_flow(entry: ConfigEntry) -> OptionsFlow:

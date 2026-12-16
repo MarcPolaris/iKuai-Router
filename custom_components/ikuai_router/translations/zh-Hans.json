@@ -12,16 +12,27 @@
           "verify_ssl": "校验 SSL 证书（自签证书请关闭）"
         }
       },
-      "reauth_confirm": {
-        "title": "更新凭据",
-        "description": "已保存的凭据已失效。密码档请重新填写路由器管理员用户名和密码；令牌档请填入新的 OpenAPI 令牌。",
-        "data": {
-          "legacy_username": "管理员用户名",
-          "legacy_password": "管理员密码",
-          "token": "OpenAPI 令牌"
-        }
+    "reauth_confirm": {
+      "title": "更新凭据",
+      "description": "已保存的凭据已失效。密码档请重新填写路由器管理员用户名和密码；令牌档请填入新的 OpenAPI 令牌。",
+      "data": {
+        "legacy_username": "管理员用户名",
+        "legacy_password": "管理员密码",
+        "token": "OpenAPI 令牌"
       }
     },
+    "reconfigure": {
+      "title": "重新配置 iKuai 路由器",
+      "description": "路由器换了 IP、或管理密码改了？在这里改连接信息即可，不用删掉集成重新添加——原有实体和历史数据都保留。{password_help}\n{token_help}",
+      "data": {
+        "host": "路由器地址",
+        "legacy_username": "管理账号（推荐）",
+        "legacy_password": "管理密码（推荐）",
+        "token": "OpenAPI 令牌（只读，可选）",
+        "verify_ssl": "校验 SSL 证书（自签证书请关闭）"
+      }
+    }
+  },
     "error": {
       "invalid_auth": "账号密码或令牌无效",
       "cannot_connect": "无法连接路由器，请检查地址与网络",
@@ -34,8 +45,9 @@
     },
     "abort": {
       "already_configured": "该路由器已经添加过了",
-      "reauth_successful": "令牌已更新"
-    }
+    "reauth_successful": "令牌已更新",
+    "reconfigure_successful": "路由器连接信息已更新，实体与历史数据保留"
+  }
   },
   "options": {
     "step": {

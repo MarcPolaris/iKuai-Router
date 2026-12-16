@@ -173,6 +173,11 @@ system tier conservative (default 60 s) to avoid needless load on the router.
 The config entry title follows the router's **device name** shown on the web
 System overview / basic settings page; the main device name stays fixed.
 
+**Router moved to a new IP, or the admin password changed?** No need to delete
+and re-add the integration. Open the ⋮ menu on the integration card and choose
+**Reconfigure**; update the address / username / password / token and submit.
+Existing entity IDs and history are preserved (HTTPS/HTTP is detected again).
+
 All entities are grouped by device; group names align with the iKuai OS 4.0 web
 UI top-level menus (System overview / Monitoring / Network configuration /
 Policy Center / System management / Extension services / Log & alerts /

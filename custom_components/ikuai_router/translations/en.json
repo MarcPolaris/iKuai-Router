@@ -12,16 +12,27 @@
           "verify_ssl": "Verify SSL certificate (disable for self-signed)"
         }
       },
-      "reauth_confirm": {
-        "title": "Update credentials",
-        "description": "The stored credentials no longer work. Password mode: re-enter the admin username and password. Token mode: enter a new OpenAPI token.",
-        "data": {
-          "legacy_username": "Admin username",
-          "legacy_password": "Admin password",
-          "token": "OpenAPI token"
-        }
+    "reauth_confirm": {
+      "title": "Update credentials",
+      "description": "The stored credentials no longer work. Password mode: re-enter the admin username and password. Token mode: enter a new OpenAPI token.",
+      "data": {
+        "legacy_username": "Admin username",
+        "legacy_password": "Admin password",
+        "token": "OpenAPI token"
       }
     },
+    "reconfigure": {
+      "title": "Reconfigure iKuai router",
+      "description": "Router moved to a new IP, or the admin password changed? Update the connection details here — no need to delete and re-add the integration. Entities and their history are preserved. {password_help}\n{token_help}",
+      "data": {
+        "host": "Router address",
+        "legacy_username": "Admin username (recommended)",
+        "legacy_password": "Admin password (recommended)",
+        "token": "OpenAPI token (read-only, optional)",
+        "verify_ssl": "Verify SSL certificate (disable for self-signed)"
+      }
+    }
+  },
     "error": {
       "invalid_auth": "Invalid credentials (wrong password or disabled token)",
       "cannot_connect": "Cannot reach the router, check the address and network",
@@ -34,8 +45,9 @@
     },
     "abort": {
       "already_configured": "This router is already configured",
-      "reauth_successful": "Token updated"
-    }
+    "reauth_successful": "Token updated",
+    "reconfigure_successful": "Router connection updated; entities and history are preserved"
+  }
   },
   "options": {
     "step": {
