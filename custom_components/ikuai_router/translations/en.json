@@ -23,7 +23,7 @@
     },
     "reconfigure": {
       "title": "Reconfigure",
-      "description": "Router moved to a new IP, or the admin password changed? Update it here — no need to delete and re-add the integration. Existing entities and history are preserved.",
+      "description": "Update the router address or credentials; entities and history carry over automatically.",
       "data": {
         "host": "Router address",
         "legacy_username": "Admin username",

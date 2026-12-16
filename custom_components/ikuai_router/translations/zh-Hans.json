@@ -23,7 +23,7 @@
     },
     "reconfigure": {
       "title": "重新配置",
-      "description": "路由器换了 IP、或管理密码改了？在这里更新即可，不用删掉集成重新添加——原有实体和历史数据都保留。",
+      "description": "更新路由器地址或账号密码，实体与历史自动沿用。",
       "data": {
         "host": "路由器地址",
         "legacy_username": "管理账号",
