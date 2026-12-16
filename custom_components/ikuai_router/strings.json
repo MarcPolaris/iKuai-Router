@@ -23,13 +23,20 @@
     },
     "reconfigure": {
       "title": "Reconfigure",
-      "description": "Router moved to a new IP, or the admin password changed? Update the connection details here — no need to delete and re-add the integration. Entities and their history are preserved. {password_help}\n{token_help}",
+      "description": "Router moved to a new IP, or the admin password changed? Update it here — no need to delete and re-add the integration. Existing entities and history are preserved.",
       "data": {
         "host": "Router address",
-        "legacy_username": "Admin username (recommended)",
-        "legacy_password": "Admin password (recommended)",
-        "token": "OpenAPI token (read-only, optional)",
-        "verify_ssl": "Verify SSL certificate (disable for self-signed)"
+        "legacy_username": "Admin username",
+        "legacy_password": "Admin password",
+        "token": "OpenAPI token (optional)",
+        "verify_ssl": "Verify SSL certificate"
+      },
+      "data_description": {
+        "host": "IP or hostname only, no http:// needed; change this when the router IP changes",
+        "legacy_username": "Same as the router web login; recommended for full read/write access",
+        "legacy_password": "Password for the admin account; fill this or the token below (at least one)",
+        "token": "For read-only access. Get one at: router web UI → System settings → iKuai Cloud/API → Create token",
+        "verify_ssl": "Leave off for routers with self-signed certificates"
       }
     }
   },

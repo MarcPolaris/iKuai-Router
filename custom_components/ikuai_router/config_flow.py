@@ -366,10 +366,6 @@ class IkuaiRouterConfigFlow(ConfigFlow, domain=DOMAIN):
                 }
             ),
             errors=errors,
-            description_placeholders={
-                "password_help": PASSWORD_HELP,
-                "token_help": TOKEN_HELP,
-            },
         )
 
     @staticmethod

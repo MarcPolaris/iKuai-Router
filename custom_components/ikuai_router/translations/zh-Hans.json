@@ -23,13 +23,20 @@
     },
     "reconfigure": {
       "title": "重新配置",
-      "description": "路由器换了 IP、或管理密码改了？在这里改连接信息即可，不用删掉集成重新添加——原有实体和历史数据都保留。{password_help}\n{token_help}",
+      "description": "路由器换了 IP、或管理密码改了？在这里更新即可，不用删掉集成重新添加——原有实体和历史数据都保留。",
       "data": {
         "host": "路由器地址",
-        "legacy_username": "管理账号（推荐）",
-        "legacy_password": "管理密码（推荐）",
-        "token": "OpenAPI 令牌（只读，可选）",
-        "verify_ssl": "校验 SSL 证书（自签证书请关闭）"
+        "legacy_username": "管理账号",
+        "legacy_password": "管理密码",
+        "token": "OpenAPI 令牌（可选）",
+        "verify_ssl": "校验 SSL 证书"
+      },
+      "data_description": {
+        "host": "只填 IP 或域名，不用带 http://；换 IP 后改这里即可",
+        "legacy_username": "路由器 Web 管理页的登录账号，推荐填写（可读写全部功能）",
+        "legacy_password": "管理账号对应的密码；与下方令牌至少填一个",
+        "token": "只读接入时用。获取路径：路由器后台 → 系统设置 → 爱快云/API → 新建令牌",
+        "verify_ssl": "自签证书的路由器请保持关闭"
       }
     }
   },
