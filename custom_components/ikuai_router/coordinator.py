@@ -9,7 +9,6 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
-from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
@@ -179,17 +178,12 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return self._tier_interval(CONF_LOGS_SCAN_INTERVAL, DEFAULT_LOGS_SCAN_INTERVAL)
 
     def _sync_device_name(self) -> None:
-        """路由器侧改名后同步 HA 设备名/条目标题；用户手动改过名（name_by_user）则不覆盖。"""
+        """路由器侧改名后同步配置条目名；主设备名固定「系统概览」不动。"""
         if not self.hostname or self.hostname == self._device_name_seen or not self.hub_device_id:
             return
         self._device_name_seen = self.hostname
-        registry = dr.async_get(self.hass)
-        device = registry.async_get(self.hub_device_id)
-        if device is None:
-            return
-        if device.name_by_user is None and device.name != self.hostname:
-            registry.async_update_device(self.hub_device_id, name=self.hostname)
-        # 条目标题跟随设备名（「中枢」分组用它做标题）；只有还是自动命名时才跟
+        entry = self.entry
+        # 条目名跟随爱快设备名称（「中枢」分组标题用它）；只更新自动命名，尊重用户自定
         if entry.title in ("iKuai", "系统概览") and entry.title != self.hostname:
             self.hass.config_entries.async_update_entry(entry, title=self.hostname)
 
