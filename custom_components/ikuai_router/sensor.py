@@ -910,7 +910,7 @@ WEB4_SENSORS: Final = (
     IkuaiSensorDescription(
         key="static_route_count",
         translation_key="static_route_count",
-        icon="mdi:route",
+        icon="mdi:routes",
         state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement="条",
         value_fn=_static_route_count,
