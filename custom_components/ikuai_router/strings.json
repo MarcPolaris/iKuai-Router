@@ -22,7 +22,7 @@
       }
     },
     "reconfigure": {
-      "title": "Reconfigure iKuai router",
+      "title": "Reconfigure",
       "description": "Router moved to a new IP, or the admin password changed? Update the connection details here — no need to delete and re-add the integration. Entities and their history are preserved. {password_help}\n{token_help}",
       "data": {
         "host": "Router address",

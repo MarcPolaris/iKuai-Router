@@ -22,7 +22,7 @@
       }
     },
     "reconfigure": {
-      "title": "重新配置 iKuai 路由器",
+      "title": "重新配置",
       "description": "路由器换了 IP、或管理密码改了？在这里改连接信息即可，不用删掉集成重新添加——原有实体和历史数据都保留。{password_help}\n{token_help}",
       "data": {
         "host": "路由器地址",
