@@ -44,6 +44,9 @@
         "description": "{count} clients online. Only tracked clients get device_tracker and per-client entities.",
         "data": {
           "scan_interval": "Polling interval (seconds)",
+          "system_scan_interval": "System/interface/storage refresh interval (seconds)",
+          "clients_scan_interval": "Client/traffic refresh interval (seconds)",
+          "logs_scan_interval": "Log/event refresh interval (seconds)",
           "trackers": "Tracked clients",
           "enable_client_entities": "Create rate/online entities for tracked clients",
           "offline_grace": "Offline grace period (minutes)",
@@ -56,6 +59,10 @@
           "trackers_extra": "Add trackers manually (name or MAC, comma separated)"
         },
         "data_description": {
+          "scan_interval": "Master polling interval: used by all three tiers unless the per-tier intervals below are set",
+          "system_scan_interval": "Slow-changing data such as system status, interfaces and storage; default 60s",
+          "clients_scan_interval": "Real-time data such as client online status, rates and traffic; default 15s",
+          "logs_scan_interval": "Log and event fetching; default 30s",
           "enable_client_entities": "Creates two rate sensors and one online binary sensor per tracked client",
           "offline_grace": "Keeps a client online briefly after it disconnects, avoiding automation flapping",
           "enable_legacy": "Unlocks ARP binding, traffic shaping switches and the WAN reconnect button",

@@ -19,26 +19,33 @@ from .api import (
 )
 from .const import (
     CONF_BASE_URL,
+    CONF_CLIENTS_SCAN_INTERVAL,
     CONF_CPU_THRESHOLD,
     CONF_DISK_THRESHOLD,
     CONF_ENABLE_CLIENTS,
     CONF_ENABLE_LEGACY,
     CONF_LEGACY_PASSWORD,
     CONF_LEGACY_USERNAME,
+    CONF_LOGS_SCAN_INTERVAL,
     CONF_MEM_THRESHOLD,
     CONF_OFFLINE_GRACE,
+    CONF_SYSTEM_SCAN_INTERVAL,
     CONF_TOKEN,
     CONF_TRACKERS,
     CONF_TRACKERS_EXTRA,
     CONF_VERIFY_SSL,
+    DEFAULT_CLIENTS_SCAN_INTERVAL,
     DEFAULT_CPU_THRESHOLD,
     DEFAULT_DISK_THRESHOLD,
+    DEFAULT_LOGS_SCAN_INTERVAL,
     DEFAULT_MEM_THRESHOLD,
     DEFAULT_OFFLINE_GRACE,
     DEFAULT_SCAN_INTERVAL,
+    DEFAULT_SYSTEM_SCAN_INTERVAL,
     DOMAIN,
     LOGGER,
     MIN_SCAN_INTERVAL,
+    MIN_TIER_INTERVAL,
 )
 from .coordinator import IkuaiCoordinator, normalize_mac
 from .legacy import IkuaiLegacyClient
@@ -298,6 +305,24 @@ class IkuaiOptionsFlow(OptionsFlow):
         coordinator = getattr(entry, "runtime_data", None)
         errors: dict[str, str] = {}
 
+        # 分档间隔当前生效值（与 coordinator._tier_secs 同一回落链：
+        # 分档设置 > 主轮询间隔 > 档位默认），用于预填输入框
+        def _tier_default(key: str, default: int) -> int:
+            val = entry.options.get(key) or entry.data.get(key)
+            if not val:
+                val = (
+                    entry.options.get(CONF_SCAN_INTERVAL)
+                    or entry.data.get(CONF_SCAN_INTERVAL)
+                    or default
+                )
+            return max(int(val), MIN_TIER_INTERVAL)
+
+        tier_defaults = {
+            CONF_SYSTEM_SCAN_INTERVAL: _tier_default(CONF_SYSTEM_SCAN_INTERVAL, DEFAULT_SYSTEM_SCAN_INTERVAL),
+            CONF_CLIENTS_SCAN_INTERVAL: _tier_default(CONF_CLIENTS_SCAN_INTERVAL, DEFAULT_CLIENTS_SCAN_INTERVAL),
+            CONF_LOGS_SCAN_INTERVAL: _tier_default(CONF_LOGS_SCAN_INTERVAL, DEFAULT_LOGS_SCAN_INTERVAL),
+        }
+
         online: dict[str, str] = {}
         if coordinator is not None and coordinator.data:
             for mac, client in coordinator.data.get("clients_online", {}).items():
@@ -353,6 +378,9 @@ class IkuaiOptionsFlow(OptionsFlow):
                     return self.async_create_entry(
                         data={
                             CONF_SCAN_INTERVAL: int(user_input[CONF_SCAN_INTERVAL]),
+                            CONF_SYSTEM_SCAN_INTERVAL: int(user_input[CONF_SYSTEM_SCAN_INTERVAL]),
+                            CONF_CLIENTS_SCAN_INTERVAL: int(user_input[CONF_CLIENTS_SCAN_INTERVAL]),
+                            CONF_LOGS_SCAN_INTERVAL: int(user_input[CONF_LOGS_SCAN_INTERVAL]),
                             CONF_TRACKERS: trackers,
                             CONF_ENABLE_CLIENTS: bool(user_input.get(CONF_ENABLE_CLIENTS)),
                             CONF_OFFLINE_GRACE: int(user_input[CONF_OFFLINE_GRACE]),
@@ -367,12 +395,6 @@ class IkuaiOptionsFlow(OptionsFlow):
 
         schema = vol.Schema(
             {
-                vol.Optional(
-                    CONF_SCAN_INTERVAL,
-                    default=entry.options.get(
-                        CONF_SCAN_INTERVAL, entry.data.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
-                    ),
-                ): vol.All(int, vol.Range(min=MIN_SCAN_INTERVAL, max=300)),
                 vol.Optional(
                     CONF_TRACKERS, default=list(current_trackers.keys())
                 ): selector.SelectSelector(
@@ -391,6 +413,24 @@ class IkuaiOptionsFlow(OptionsFlow):
                     CONF_OFFLINE_GRACE,
                     default=int(entry.options.get(CONF_OFFLINE_GRACE, DEFAULT_OFFLINE_GRACE)),
                 ): vol.All(int, vol.Range(min=0, max=60)),
+                vol.Optional(
+                    CONF_SCAN_INTERVAL,
+                    default=entry.options.get(
+                        CONF_SCAN_INTERVAL, entry.data.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
+                    ),
+                ): vol.All(int, vol.Range(min=MIN_SCAN_INTERVAL, max=300)),
+                vol.Optional(
+                    CONF_SYSTEM_SCAN_INTERVAL,
+                    default=tier_defaults[CONF_SYSTEM_SCAN_INTERVAL],
+                ): vol.All(int, vol.Range(min=MIN_TIER_INTERVAL, max=600)),
+                vol.Optional(
+                    CONF_CLIENTS_SCAN_INTERVAL,
+                    default=tier_defaults[CONF_CLIENTS_SCAN_INTERVAL],
+                ): vol.All(int, vol.Range(min=MIN_TIER_INTERVAL, max=600)),
+                vol.Optional(
+                    CONF_LOGS_SCAN_INTERVAL,
+                    default=tier_defaults[CONF_LOGS_SCAN_INTERVAL],
+                ): vol.All(int, vol.Range(min=MIN_TIER_INTERVAL, max=600)),
                 vol.Optional(
                     CONF_CPU_THRESHOLD,
                     default=int(entry.options.get(CONF_CPU_THRESHOLD, DEFAULT_CPU_THRESHOLD)),

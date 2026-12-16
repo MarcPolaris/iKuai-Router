@@ -146,6 +146,8 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # 上一次抓到的「已配置 WAN 口」集合，用来检测路由器上加了/删了 WAN
         self._configured_wans: set[str] | None = None
         self._reloading = False
+        # 路由器侧设备名（hostname）的同步缓存：变了才写设备注册表
+        self._device_name_seen: str | None = None
         # 分档轮询：每档按各自间隔采集，未到间隔复用上次数据（_frag 缓存）
         self._frag: dict[str, dict[str, Any]] = {}
         self._tier_last: dict[str, float] = {}
@@ -174,6 +176,16 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def logs_interval(self) -> int:
         """logs 档（日志/事件）刷新间隔。"""
         return self._tier_interval(CONF_LOGS_SCAN_INTERVAL, DEFAULT_LOGS_SCAN_INTERVAL)
+
+    def _sync_device_name(self) -> None:
+        """路由器侧改名后同步配置条目名；主设备名固定「系统概览」不动。"""
+        if not self.hostname or self.hostname == self._device_name_seen or not self.hub_device_id:
+            return
+        self._device_name_seen = self.hostname
+        entry = self.entry
+        # 条目名跟随爱快设备名称（「中枢」分组标题用它）；只更新自动命名，尊重用户自定
+        if entry.title in ("iKuai", "系统概览") and entry.title != self.hostname:
+            self.hass.config_entries.async_update_entry(entry, title=self.hostname)
 
     def _tier_due(self, tier: str, interval: int) -> bool:
         now = time.monotonic()
@@ -484,6 +496,7 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         self.gwid = str(sysinfo.get("gwid") or self.gwid)
         self.hostname = sysinfo.get("hostname") or "iKuai"
+        self._sync_device_name()
         self.sw_version = verinfo.get("version") or verinfo.get("verstring") or None
         self.hw_version = verinfo.get("arch") or None
 
