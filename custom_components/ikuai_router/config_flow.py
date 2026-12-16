@@ -396,24 +396,6 @@ class IkuaiOptionsFlow(OptionsFlow):
         schema = vol.Schema(
             {
                 vol.Optional(
-                    CONF_SCAN_INTERVAL,
-                    default=entry.options.get(
-                        CONF_SCAN_INTERVAL, entry.data.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
-                    ),
-                ): vol.All(int, vol.Range(min=MIN_SCAN_INTERVAL, max=300)),
-                vol.Optional(
-                    CONF_SYSTEM_SCAN_INTERVAL,
-                    default=tier_defaults[CONF_SYSTEM_SCAN_INTERVAL],
-                ): vol.All(int, vol.Range(min=MIN_TIER_INTERVAL, max=600)),
-                vol.Optional(
-                    CONF_CLIENTS_SCAN_INTERVAL,
-                    default=tier_defaults[CONF_CLIENTS_SCAN_INTERVAL],
-                ): vol.All(int, vol.Range(min=MIN_TIER_INTERVAL, max=600)),
-                vol.Optional(
-                    CONF_LOGS_SCAN_INTERVAL,
-                    default=tier_defaults[CONF_LOGS_SCAN_INTERVAL],
-                ): vol.All(int, vol.Range(min=MIN_TIER_INTERVAL, max=600)),
-                vol.Optional(
                     CONF_TRACKERS, default=list(current_trackers.keys())
                 ): selector.SelectSelector(
                     selector.SelectSelectorConfig(
@@ -431,6 +413,24 @@ class IkuaiOptionsFlow(OptionsFlow):
                     CONF_OFFLINE_GRACE,
                     default=int(entry.options.get(CONF_OFFLINE_GRACE, DEFAULT_OFFLINE_GRACE)),
                 ): vol.All(int, vol.Range(min=0, max=60)),
+                vol.Optional(
+                    CONF_SCAN_INTERVAL,
+                    default=entry.options.get(
+                        CONF_SCAN_INTERVAL, entry.data.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
+                    ),
+                ): vol.All(int, vol.Range(min=MIN_SCAN_INTERVAL, max=300)),
+                vol.Optional(
+                    CONF_SYSTEM_SCAN_INTERVAL,
+                    default=tier_defaults[CONF_SYSTEM_SCAN_INTERVAL],
+                ): vol.All(int, vol.Range(min=MIN_TIER_INTERVAL, max=600)),
+                vol.Optional(
+                    CONF_CLIENTS_SCAN_INTERVAL,
+                    default=tier_defaults[CONF_CLIENTS_SCAN_INTERVAL],
+                ): vol.All(int, vol.Range(min=MIN_TIER_INTERVAL, max=600)),
+                vol.Optional(
+                    CONF_LOGS_SCAN_INTERVAL,
+                    default=tier_defaults[CONF_LOGS_SCAN_INTERVAL],
+                ): vol.All(int, vol.Range(min=MIN_TIER_INTERVAL, max=600)),
                 vol.Optional(
                     CONF_CPU_THRESHOLD,
                     default=int(entry.options.get(CONF_CPU_THRESHOLD, DEFAULT_CPU_THRESHOLD)),
