@@ -250,7 +250,7 @@ class IkuaiRouterConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """重新配置已有条目：旁路由换 IP / 改账号密码，不必删掉重建。"""
+        """重新配置已有条目：路由器换 IP / 改账号密码，不必删掉重建。"""
         entry = self._get_reconfigure_entry()
         errors: dict[str, str] = {}
 
