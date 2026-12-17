@@ -12,16 +12,34 @@
           "verify_ssl": "Verify SSL certificate (disable for self-signed)"
         }
       },
-      "reauth_confirm": {
-        "title": "Update credentials",
-        "description": "The stored credentials no longer work. Password mode: re-enter the admin username and password. Token mode: enter a new OpenAPI token.",
-        "data": {
-          "legacy_username": "Admin username",
-          "legacy_password": "Admin password",
-          "token": "OpenAPI token"
-        }
+    "reauth_confirm": {
+      "title": "Update credentials",
+      "description": "The stored credentials no longer work. Password mode: re-enter the admin username and password. Token mode: enter a new OpenAPI token.",
+      "data": {
+        "legacy_username": "Admin username",
+        "legacy_password": "Admin password",
+        "token": "OpenAPI token"
       }
     },
+    "reconfigure": {
+      "title": "Reconfigure",
+      "description": "Update the router address or credentials; entities and history carry over automatically.",
+      "data": {
+        "host": "Router address",
+        "legacy_username": "Admin username",
+        "legacy_password": "Admin password",
+        "token": "OpenAPI token (optional)",
+        "verify_ssl": "Verify SSL certificate"
+      },
+      "data_description": {
+        "host": "IP or hostname only, no http:// needed; change this when the router IP changes",
+        "legacy_username": "Same as the router web login; recommended for full read/write access",
+        "legacy_password": "Password for the admin account; fill this or the token below (at least one)",
+        "token": "For read-only access. Get one at: router web UI → System settings → iKuai Cloud/API → Create token",
+        "verify_ssl": "Leave off for routers with self-signed certificates"
+      }
+    }
+  },
     "error": {
       "invalid_auth": "Invalid credentials (wrong password or disabled token)",
       "cannot_connect": "Cannot reach the router, check the address and network",
@@ -34,8 +52,9 @@
     },
     "abort": {
       "already_configured": "This router is already configured",
-      "reauth_successful": "Token updated"
-    }
+    "reauth_successful": "Token updated",
+    "reconfigure_successful": "Router connection updated; entities and history are preserved"
+  }
   },
   "options": {
     "step": {
