@@ -360,6 +360,11 @@
       "mac_input": {
         "name": "MAC input"
       }
+    },
+    "update": {
+      "firmware_update": {
+        "name": "Firmware update"
+      }
     }
   },
   "services": {

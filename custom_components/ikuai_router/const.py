@@ -18,6 +18,7 @@ PLATFORMS: Final = [
     Platform.DEVICE_TRACKER,
     Platform.EVENT,
     Platform.TEXT,
+    Platform.UPDATE,
 ]
 
 # ---------------------------------------------------------------------------
