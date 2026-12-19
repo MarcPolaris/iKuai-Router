@@ -481,9 +481,10 @@ def _overview_attrs(d: dict[str, Any]) -> dict[str, Any]:
     check_time = check.get("last_check_time")
     if check_time:
         try:
-            check_time = datetime.fromtimestamp(int(check_time), dt_util.UTC).strftime(
-                "%Y-%m-%d %H:%M"
-            )
+            # 用 HA 配置的时区格式化：之前用 UTC，东八区显示会比实际早 8 小时
+            check_time = datetime.fromtimestamp(
+                int(check_time), dt_util.DEFAULT_TIME_ZONE
+            ).strftime("%Y-%m-%d %H:%M")
         except (TypeError, ValueError, OSError, OverflowError):
             pass
     # Web 首页 sysstat：固件完整信息（homepage 接口，老固件/令牌档为空）
@@ -570,9 +571,10 @@ def _wan_quality_attrs(iface: str) -> Callable[[dict[str, Any]], dict[str, Any]]
         except (TypeError, ValueError):
             drop = None
         try:
-            ts = datetime.fromtimestamp(int(latest.get("timestamp")), dt_util.UTC).strftime(
-                "%H:%M:%S"
-            )
+            # 同上：本地时区，不是 UTC
+            ts = datetime.fromtimestamp(
+                int(latest.get("timestamp")), dt_util.DEFAULT_TIME_ZONE
+            ).strftime("%H:%M:%S")
         except (TypeError, ValueError, OSError, OverflowError):
             ts = None
         try:
@@ -602,7 +604,11 @@ SYSTEM_SENSORS: Final = (
         suggested_display_precision=1,
         value_fn=lambda d: system(d).get("cpu_load"),
         attr_fn=lambda d: compact(
-            {"cores": system(d).get("cpu_cores"), "freq": system(d).get("freq")}
+            {
+                "cores": system(d).get("cpu_cores"),
+                "per_core": system(d).get("cpu_per_core"),
+                "freq": system(d).get("freq"),
+            }
         ),
     ),
     IkuaiSensorDescription(

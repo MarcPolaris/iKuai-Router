@@ -6,12 +6,24 @@ from typing import Any
 from homeassistant.components.switch import SwitchDeviceClass, SwitchEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from .api import IkuaiError
 from .const import LOGGER
 from .coordinator import IkuaiCoordinator
 from .entity import IkuaiEntity, security_device
+from .legacy import IkuaiLegacyError
+
+
+async def _write(func: Any, *args: Any) -> Any:
+    """开关的写操作统一报错：路由器拒绝（无权限 / 参数非法）或网络失败时抛
+    HomeAssistantError，界面能提示失败，而不是开关悄悄弹回去。"""
+    try:
+        return await func(*args)
+    except (IkuaiError, IkuaiLegacyError) as err:
+        raise HomeAssistantError(f"iKuai 操作失败：{err}") from err
 
 
 async def async_setup_entry(
@@ -34,8 +46,11 @@ async def async_setup_entry(
     @callback
     def _sync_dnat() -> None:
         raw = (coordinator.data or {}).get("extras", {}).get("dnat")
-        if not isinstance(raw, dict):
-            return  # 令牌档或本轮 extras 拉取失败：不动现有实体
+        # 成功响应一定带 data 键（真机实测 {"data": [...]}）。没有 data 说明本轮拉取
+        # 失败/被限流，或该固件没有这个端点——此时不能当成"规则全删了"去删实体，
+        # 否则一次抖动就会删光开关，重建后用户改过的实体 ID / 图标全部丢失
+        if not isinstance(raw, dict) or "data" not in raw:
+            return
         rows = [r for r in (raw.get("data") or []) if isinstance(r, dict)]
 
         new_entities = []
@@ -131,7 +146,7 @@ class IkuaiDnatRuleSwitch(IkuaiEntity, SwitchEntity):
         legacy = self.coordinator.legacy
         if legacy is None:
             return
-        await legacy.set_dnat_rule_enabled(int(self._rule_id), value)
+        await _write(legacy.set_dnat_rule_enabled, int(self._rule_id), value)
         await self.coordinator.async_request_refresh()
 
     @property
@@ -175,11 +190,13 @@ class IkuaiMacRuleSwitch(IkuaiEntity, SwitchEntity):
         return self._rule.get("enabled") == "yes"
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        await self.coordinator.api.update_mac_rule(int(self._rule_id), {"enabled": "yes"})
-        await self.coordinator.async_request_refresh()
+        await self._set("yes")
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        await self.coordinator.api.update_mac_rule(int(self._rule_id), {"enabled": "no"})
+        await self._set("no")
+
+    async def _set(self, enabled: str) -> None:
+        await _write(self.coordinator.api.update_mac_rule, int(self._rule_id), {"enabled": enabled})
         await self.coordinator.async_request_refresh()
 
     @property
@@ -244,19 +261,22 @@ class IkuaiLegacySwitch(IkuaiEntity, SwitchEntity):
         legacy = self.coordinator.legacy
         if legacy is None:
             return
-        if self._key == "arp_filter":
-            await legacy.set_arp_filter(value)
-            state = await legacy.get_arp_options()
-            new_value = state.get("arp_filter") == 1
-        elif self._key == "upnp":
-            await legacy.set_upnp(value)
-            cfg = await legacy.get_upnp_config()
-            row = ((cfg or {}).get("data") or [{}])[0]
-            new_value = str(row.get("enabled", "")).lower() == "yes"
-        else:
-            await legacy.set_stream_control(value)
-            state = await legacy.get_stream_control()
-            new_value = state.get("stream_ctl_mode") == 1
+        try:
+            if self._key == "arp_filter":
+                await legacy.set_arp_filter(value)
+                state = await legacy.get_arp_options()
+                new_value = state.get("arp_filter") == 1
+            elif self._key == "upnp":
+                await legacy.set_upnp(value)
+                cfg = await legacy.get_upnp_config()
+                row = ((cfg or {}).get("data") or [{}])[0]
+                new_value = str(row.get("enabled", "")).lower() == "yes"
+            else:
+                await legacy.set_stream_control(value)
+                state = await legacy.get_stream_control()
+                new_value = state.get("stream_ctl_mode") == 1
+        except IkuaiLegacyError as err:
+            raise HomeAssistantError(f"iKuai 操作失败：{err}") from err
 
         if isinstance(self.coordinator.data, dict):
             self.coordinator.data.setdefault("legacy", {})[self._key] = new_value

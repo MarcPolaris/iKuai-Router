@@ -17,10 +17,12 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import (
     CONF_CPU_THRESHOLD,
+    CONF_DISK_THRESHOLD,
     CONF_ENABLE_CLIENTS,
     CONF_MEM_THRESHOLD,
     CONF_TRACKERS,
     DEFAULT_CPU_THRESHOLD,
+    DEFAULT_DISK_THRESHOLD,
     DEFAULT_MEM_THRESHOLD,
 )
 from .coordinator import IkuaiCoordinator, normalize_mac
@@ -82,7 +84,8 @@ ALERT_SENSORS: Final = (
         icon="mdi:harddisk-remove",
         device_class=BinarySensorDeviceClass.PROBLEM,
         entity_category=EntityCategory.DIAGNOSTIC,
-        is_on_fn=lambda d, e: (dig(d, "system", "log_disk", "use_percent") or 0) >= 90,
+        is_on_fn=lambda d, e: (dig(d, "system", "log_disk", "use_percent") or 0)
+        >= _threshold(e, CONF_DISK_THRESHOLD, DEFAULT_DISK_THRESHOLD),
         attr_fn=lambda d: dict(system(d).get("log_disk") or {}),
     ),
     IkuaiBinaryDescription(
@@ -234,8 +237,13 @@ class IkuaiClientOnlineSensor(IkuaiEntity, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool:
-        # 在线判断看实时表；clients 里掉线后仍有「记忆」记录，不能作为依据
-        return self._mac in (self.coordinator.data or {}).get("clients_online", {})
+        # 实时表在线 → 在线；离线宽限期内（协调器标了 grace）也算在线。
+        # 宽限期外的「记忆」记录不带 grace，不能当在线依据
+        data = self.coordinator.data or {}
+        if self._mac in data.get("clients_online", {}):
+            return True
+        client = data.get("clients", {}).get(self._mac) or {}
+        return client.get("grace") is True
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:

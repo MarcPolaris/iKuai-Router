@@ -48,11 +48,37 @@ from .const import (
     MIN_TIER_INTERVAL,
 )
 from .coordinator import IkuaiCoordinator, normalize_mac
-from .legacy import IkuaiLegacyClient
+from .legacy import IkuaiLegacyClient, IkuaiLegacyError
 
 TOKEN_HELP = "令牌路径：路由器后台 → 系统设置 → 爱快云/API → 新建令牌（只读）"
 PASSWORD_HELP = "推荐填管理账号密码（全功能）；密码和令牌至少填一个"
 MAC_RE = re.compile(r"^[0-9a-f]{2}([:-][0-9a-f]{2}){5}$")
+
+
+async def _probe_legacy(
+    session: Any, host: str, username: str, password: str, verify_ssl: bool
+) -> tuple[str | None, dict[str, Any], bool]:
+    """密码档：逐个协议登录并取 sysinfo，返回 ``(base_url, sysinfo, rejected)``。
+
+    ``rejected`` 表示路由器有应答且明确拒绝了凭据。连不上 / 超时 / 只回了
+    HTML 页面时为 False——这种情况该提示检查地址（cannot_connect），而不是
+    让用户去改一个本来正确的密码（invalid_auth）。
+    """
+    rejected = False
+    for scheme in ("https", "http"):
+        client = IkuaiLegacyClient(
+            session, f"{scheme}://{host}", username, password, verify_ssl
+        )
+        try:
+            info = await client.get_system() if await client.async_login() else {}
+        except IkuaiLegacyError as err:  # 登录成功但取 sysinfo 时网络失败
+            LOGGER.debug("iKuai 校验 %s 时读取系统信息失败: %s", scheme, err)
+            info = {}
+        rejected = rejected or client.auth_rejected
+        sysinfo = info.get("sysinfo", {}) if isinstance(info, dict) else {}
+        if sysinfo:
+            return f"{scheme}://{host}", sysinfo, rejected
+    return None, {}, rejected
 
 
 class IkuaiRouterConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -78,18 +104,11 @@ class IkuaiRouterConfigFlow(ConfigFlow, domain=DOMAIN):
 
             if username and password:
                 # 密码档：直接登录取 sysinfo
-                for scheme in ("https", "http"):
-                    client = IkuaiLegacyClient(
-                        session, f"{scheme}://{host}", username, password, verify_ssl
-                    )
-                    if await client.async_login():
-                        info = await client.get_system()
-                        sysinfo = info.get("sysinfo", {}) if isinstance(info, dict) else {}
-                        if sysinfo:
-                            base_url = f"{scheme}://{host}"
-                            break
-                if not sysinfo:
-                    errors["base"] = "invalid_auth"
+                base_url, sysinfo, rejected = await _probe_legacy(
+                    session, host, username, password, verify_ssl
+                )
+                if not base_url:
+                    errors["base"] = "invalid_auth" if rejected else "cannot_connect"
             elif token:
                 try:
                     base_url, info, _headers = await async_detect_base_url(
@@ -179,30 +198,29 @@ class IkuaiRouterConfigFlow(ConfigFlow, domain=DOMAIN):
             if password_mode:
                 new_user = (user_input.get(CONF_LEGACY_USERNAME) or "").strip()
                 new_pass = user_input.get(CONF_LEGACY_PASSWORD) or ""
-                for scheme in ("https", "http"):
-                    client = IkuaiLegacyClient(
-                        session, f"{scheme}://{host}", new_user, new_pass, verify_ssl
+                _base, _sysinfo, rejected = await _probe_legacy(
+                    session, host, new_user, new_pass, verify_ssl
+                )
+                if _base:
+                    # data 和 options 都要写：async_setup_entry 与后续读取都是
+                    # options 优先，只写 data 会被 options 里的旧密码盖掉，
+                    # 重新认证就白做了。options 的其它字段原样保留。
+                    self.hass.config_entries.async_update_entry(
+                        entry,
+                        data={
+                            **entry.data,
+                            CONF_LEGACY_USERNAME: new_user,
+                            CONF_LEGACY_PASSWORD: new_pass,
+                        },
+                        options={
+                            **entry.options,
+                            CONF_LEGACY_USERNAME: new_user,
+                            CONF_LEGACY_PASSWORD: new_pass,
+                        },
                     )
-                    if await client.async_login():
-                        # data 和 options 都要写：async_setup_entry 与后续读取都是
-                        # options 优先，只写 data 会被 options 里的旧密码盖掉，
-                        # 重新认证就白做了。options 的其它字段原样保留。
-                        self.hass.config_entries.async_update_entry(
-                            entry,
-                            data={
-                                **entry.data,
-                                CONF_LEGACY_USERNAME: new_user,
-                                CONF_LEGACY_PASSWORD: new_pass,
-                            },
-                            options={
-                                **entry.options,
-                                CONF_LEGACY_USERNAME: new_user,
-                                CONF_LEGACY_PASSWORD: new_pass,
-                            },
-                        )
-                        await self.hass.config_entries.async_reload(entry.entry_id)
-                        return self.async_abort(reason="reauth_successful")
-                errors["base"] = "invalid_auth"
+                    await self.hass.config_entries.async_reload(entry.entry_id)
+                    return self.async_abort(reason="reauth_successful")
+                errors["base"] = "invalid_auth" if rejected else "cannot_connect"
             else:
                 token = (user_input.get(CONF_TOKEN) or "").strip()
                 try:
@@ -277,18 +295,11 @@ class IkuaiRouterConfigFlow(ConfigFlow, domain=DOMAIN):
 
             if username and password:
                 # 密码档：逐个协议尝试登录，成功即以该协议作为新的 base_url
-                for scheme in ("https", "http"):
-                    client = IkuaiLegacyClient(
-                        session, f"{scheme}://{host}", username, password, verify_ssl
-                    )
-                    if await client.async_login():
-                        info = await client.get_system()
-                        sysinfo = info.get("sysinfo", {}) if isinstance(info, dict) else {}
-                        if sysinfo:
-                            base_url = f"{scheme}://{host}"
-                            break
+                base_url, _sysinfo, rejected = await _probe_legacy(
+                    session, host, username, password, verify_ssl
+                )
                 if not base_url:
-                    errors["base"] = "invalid_auth"
+                    errors["base"] = "invalid_auth" if rejected else "cannot_connect"
             elif token:
                 try:
                     base_url, _info, _headers = await async_detect_base_url(
@@ -476,7 +487,8 @@ class IkuaiOptionsFlow(OptionsFlow):
                     bool(entry.data.get(CONF_VERIFY_SSL, False)),
                 )
                 if not await client.async_login():
-                    errors["base"] = "legacy_auth"
+                    # 路由器明确拒绝才是账号密码问题；连不上时提示检查网络
+                    errors["base"] = "legacy_auth" if client.auth_rejected else "cannot_connect"
             elif enable_legacy:
                 errors["base"] = "legacy_required"
 

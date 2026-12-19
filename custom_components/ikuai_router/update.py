@@ -48,6 +48,8 @@ class IkuaiFirmwareUpdate(IkuaiEntity, UpdateEntity):
 
     def __init__(self, coordinator: IkuaiCoordinator) -> None:
         super().__init__(coordinator, maintenance_device(coordinator), "firmware_update")
+        # 上一次已告警的失败状态（状态码, 消息），同一失败不随轮询重复打日志
+        self._last_failure: tuple[int, str] | None = None
 
     @property
     def _maintenance(self) -> dict[str, Any]:
@@ -115,12 +117,14 @@ class IkuaiFirmwareUpdate(IkuaiEntity, UpdateEntity):
         await self.coordinator.async_request_refresh()
 
     def _handle_coordinator_update(self) -> None:
-        """升级失败（状态码为负）时记录一次告警，避免每轮刷屏。"""
+        """升级失败（状态码为负）时记录告警：同一失败状态只记一次，不随每轮刷新刷屏。"""
         status = self._status
-        if status < 0:
+        failure = (status, str(self._detail.get("upgrade_message") or "")) if status < 0 else None
+        if failure is not None and failure != self._last_failure:
             LOGGER.warning(
                 "iKuai 固件升级失败（状态 %s）：%s",
                 status,
-                self._detail.get("upgrade_message") or "",
+                failure[1],
             )
+        self._last_failure = failure
         super()._handle_coordinator_update()

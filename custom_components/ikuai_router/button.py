@@ -3,9 +3,8 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Any, Final
-from zoneinfo import ZoneInfo
 
 from homeassistant.components.button import ButtonDeviceClass, ButtonEntity, ButtonEntityDescription
 from homeassistant.config_entries import ConfigEntry
@@ -14,8 +13,9 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.util import dt as dt_util
 
-from .api import IkuaiPermissionError
+from .api import IkuaiError, IkuaiPermissionError
 from .const import LOGGER, MODE_BLACKLIST
 from .coordinator import IkuaiCoordinator, normalize_mac
 from .entity import (
@@ -24,8 +24,17 @@ from .entity import (
     main_device,
     security_device,
 )
+from .legacy import IkuaiLegacyError
 from .services import BLOCK_COMMENT, BLOCK_TAG_PREFIX, block_tagname
 from .text import _parse_macs
+
+
+async def _write(func: Any, *args: Any) -> Any:
+    """按钮触发的写操作统一报错：路由器拒绝或网络失败抛 HomeAssistantError。"""
+    try:
+        return await func(*args)
+    except (IkuaiError, IkuaiLegacyError) as err:
+        raise HomeAssistantError(f"操作未生效：{err}") from err
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -250,7 +259,9 @@ class IkuaiButton(IkuaiEntity, ButtonEntity):
     async def _reboot(self) -> None:
         """用一次性重启计划实现"立刻重启"（OpenAPI 无直接重启接口）。"""
         api = self.coordinator.api
-        now = datetime.now(ZoneInfo("Asia/Shanghai")) + timedelta(minutes=1)
+        # 按 HA 配置的时区算"一分钟后"：路由器按自己的本地时间执行重启计划，
+        # 写死 Asia/Shanghai 会让非东八区用户的重启落在错误的时间点
+        now = dt_util.now() + timedelta(minutes=1)
         await api.add_reboot_schedule(
             {
                 "enabled": "yes",
@@ -305,7 +316,8 @@ class IkuaiMacActionButton(IkuaiEntity, ButtonEntity):
                     "请先在「策略中心 - 全局访问控制模式」里切换为黑名单。"
                 )
             for mac in macs:
-                await self.coordinator.api.add_mac_rule(
+                await _write(
+                    self.coordinator.api.add_mac_rule,
                     {
                         "mac": mac,
                         "enabled": "yes",
@@ -315,7 +327,7 @@ class IkuaiMacActionButton(IkuaiEntity, ButtonEntity):
                         "strategy": "day",
                         "cycle_time": "all",
                         "time": "00:00-23:59",
-                    }
+                    },
                 )
             LOGGER.info("已拉黑 %d 个终端: %s", len(macs), ", ".join(macs))
         else:
@@ -324,7 +336,7 @@ class IkuaiMacActionButton(IkuaiEntity, ButtonEntity):
                 removed = 0
                 for rule_id, rule in rules.items():
                     if normalize_mac(rule.get("mac")) == mac and str(rule.get("tagname") or "").startswith(BLOCK_TAG_PREFIX):
-                        await self.coordinator.api.delete_mac_rule(int(rule_id))
+                        await _write(self.coordinator.api.delete_mac_rule, int(rule_id))
                         removed += 1
                 if not removed:
                     LOGGER.warning("%s 没有由本集成添加的封禁规则，跳过", mac)
@@ -359,5 +371,5 @@ class IkuaiWanReconnectButton(IkuaiEntity, ButtonEntity):
         # wan2 → 2；vwan3、lte1 这类带数字的接口名也按尾号取
         digits = "".join(ch for ch in self._iface_name if ch.isdigit())
         interface_id = int(digits) if digits else 1
-        await self.coordinator.legacy.reconnect_wan(interface_id)
+        await _write(self.coordinator.legacy.reconnect_wan, interface_id)
         LOGGER.info("已向 %s 发起 PPPoE 重拨", self._iface_name.upper())
