@@ -464,6 +464,9 @@ class IkuaiApi:
         await self.async_request(
             "POST", "/api/v4.0/system/upgrade:start", json_body={"type": "system"}
         )
+        # 升级信息默认缓存 1 小时；升完重启后还拿旧缓存会继续显示"有更新"，
+        # 这里主动失效，下一轮刷新读到的是新版本
+        self.invalidate("/api/v4.0/system/upgrade")
 
     async def get_disks(self) -> dict[str, Any]:
         return await self.async_request("GET", "/api/v4.0/system/disks", ttl=3600)

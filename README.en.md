@@ -9,7 +9,7 @@ LAN direct · Admin-password auth · Full read/write · No cloud required
 [![Release](https://img.shields.io/github/v/release/MarcPolaris/iKuai-Router?style=for-the-badge&logo=github&color=41BDF5)](https://github.com/MarcPolaris/iKuai-Router/releases)
 [![License](https://img.shields.io/badge/license-MIT-blue?style=for-the-badge)](LICENSE)
 [![Marketplace](https://img.shields.io/badge/Home%20Assistant-Marketplace-41BDF5?style=for-the-badge)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=MarcPolaris&repository=iKuai-Router&category=integration)
-[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2024.11%2B-41BDF5.svg?style=for-the-badge)](https://www.home-assistant.io/)
+[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.8%2B-41BDF5.svg?style=for-the-badge)](https://www.home-assistant.io/)
 [![Stars](https://img.shields.io/github/stars/MarcPolaris/iKuai-Router?style=for-the-badge&color=FFD700)](https://github.com/MarcPolaris/iKuai-Router/stargazers)
 
 [![LAN-direct architecture](https://img.shields.io/badge/Architecture-LAN%20direct-success?style=flat-square)](#how-it-works)
@@ -53,7 +53,7 @@ Three steps: **add repository → install integration → add device**
 | 🔄 **IP change needs no re-adding** | After the address changes or the admin password is updated, use *Reconfigure* in the entry's three-dot menu — entity IDs, history and automations are preserved. |
 | 🌍 **Multilingual** | English, 简体中文. |
 
-**Entity platforms**: sensor · binary_sensor · switch · select · button · device_tracker · event · text
+**Entity platforms**: sensor · binary_sensor · switch · select · button · device_tracker · event · text · update
 
 <a id="how-it-works"></a>
 <a id="architecture"></a>
@@ -61,7 +61,7 @@ Three steps: **add repository → install integration → add device**
 
 | Setup | Connection | Runtime |
 | :-- | :-- | :-- |
-| 1. Enter the router address (IP only, no `http://`)<br>2. Admin username/password recommended (full read/write), or just an OpenAPI token (read-only) | 1. Try HTTPS first, fall back to HTTP, follow 302 redirects to re-detect the real scheme and port<br>2. Password mode uses legacy `/Action/call` + `sess_key` session; token mode uses OpenAPI v4 (Bearer)<br>3. Credentials are stored encrypted by Home Assistant | 1. Three polling tiers: system 60 s / client 15 s / log 30 s, cached data reused before the next run<br>2. Writes take effect immediately; state is re-read on each tier's schedule<br>3. All traffic stays on the LAN, no cloud relay |
+| 1. Enter the router address (IP only, no `http://`)<br>2. Admin username/password recommended (full read/write), or just an OpenAPI token (read-only) | 1. Try HTTPS first, fall back to HTTP, follow 302 redirects to re-detect the real scheme and port<br>2. Password mode uses legacy `/Action/call` + `sess_key` session; token mode uses OpenAPI v4 (Bearer)<br>3. Credentials are kept in Home Assistant's local config storage (`.storage`, not encrypted) | 1. Three polling tiers: system 60 s / client 15 s / log 30 s, cached data reused before the next run<br>2. Writes take effect immediately; state is re-read on each tier's schedule<br>3. All traffic stays on the LAN, no cloud relay |
 
 ```mermaid
 flowchart LR
@@ -96,7 +96,7 @@ flowchart LR
 | **Groups follow the web menu** | Entities are grouped by iKuai OS 4.0 web top-level menus (System overview / Monitoring / Network configuration / Policy Center / System management / Extension services / Log & alerts / Client monitor). Entity IDs and unique IDs are unaffected. |
 | **V4 endpoint degradation** | Password-auth-only V4 endpoints degrade to unavailable on older firmware or token-only setups, without affecting anything else. |
 | **Reboot and long tasks** | Reboot is implemented through a one-shot reboot schedule and takes effect about a minute later. Firmware upgrade and backup are long-running: the buttons only trigger them, watch the firmware status sensor for the result. |
-| **Privacy** | All traffic stays on your LAN. Credentials are stored encrypted by Home Assistant only and are never sent elsewhere. |
+| **Privacy** | All traffic stays on your LAN. Credentials are kept in Home Assistant's local config storage (`.storage/core.config_entries`, plain JSON) and are never sent elsewhere; protect your HA config directory the way you protect the router password. |
 
 <a id="supported-firmware"></a>
 ## 📊 Supported firmware
@@ -105,7 +105,7 @@ flowchart LR
 
 | Item | Requirement / verified |
 | :-- | :-- |
-| Home Assistant | **2024.11** or newer (tested on **2026.11.0**) |
+| Home Assistant | **2026.8** or newer (sub-devices rely on `DeviceInfo.via_device_id`; on earlier versions sub-device entities cannot be registered; tested on **2026.12.2**) |
 | iKuai firmware | **4.0+** — OpenAPI v4 does not exist on 3.x and earlier |
 | Authentication | Admin username/password (recommended, full read/write); OpenAPI token (read-only) |
 | Tested setup | Dual-WAN PPPoE, 49 wired clients, no wireless radio |
@@ -115,7 +115,7 @@ flowchart LR
 <a id="installation"></a>
 ## 📦 Installation
 
-**Requirements**: Home Assistant ≥ 2024.11
+**Requirements**: Home Assistant ≥ 2026.8
 
 **Marketplace (recommended, 2026.11 and newer)**
 
@@ -175,7 +175,7 @@ After setup, open **Configure** under **Settings → Devices & services → iKua
 <a id="entities"></a>
 ## 🔍 Entities
 
-Entities are grouped by device, with sub-devices linked via `via_device`. The table below follows the iKuai OS 4.0 web top-level menus; details are from the reference setup (2 WAN, 1 LAN, 1 disk, no wireless).
+Entities are grouped by device, with sub-devices linked via `via_device_id`. The table below follows the iKuai OS 4.0 web top-level menus; details are from the reference setup (2 WAN, 1 LAN, 1 disk, no wireless).
 
 | Group | Entities and details |
 | :-- | :-- |
@@ -183,7 +183,7 @@ Entities are grouped by device, with sub-devices linked via `via_device`. The ta
 | **Monitoring center** | CPU usage, memory usage, cumulative upload/download. Global connections, global upload/download rate and totals. Top app by traffic (attributes carry the **10-category app traffic distribution**), today's connections. Binary sensors: high CPU load, high memory usage. Event: client presence. |
 | **Network configuration** | DHCP service (enabled server count; leases and static bindings in attributes), IPv6 leases, DHCP static binding count, static routes, route table entries. One link binary sensor per physical port (speed/duplex/MAC in attributes); live rate / connections / IPv4 of virtual ports such as vnet also live here. Online AP count (only on devices with wireless APs). |
 | **Policy Center** | Global MAC access-control mode (blacklist/whitelist select) and one switch per MAC rule, added/removed automatically when you edit rules on the router. "Block unbound MACs" and "smart stream control" map to the web "Policy Center → ARP protection → ARP binding" page. Terminal type count, rule stats, UPnP mappings and port mappings. **Port mapping switches & details**: one switch per mapping (takes effect immediately), the port-mapping count sensor lists all rules in attributes, and switches follow router changes automatically. Firewall status (read-only). "Block MACs from input" / "Delete MACs from input" buttons paired with the MAC input entity. |
-| **System management** | Firmware version, firmware update status, latest backup, hardware info (CPU model; cores/mainboard/memory/disk/PCI in attributes), VRRP status, disks (when present), CPU temperature, low log storage binary sensor. |
+| **System management** | Firmware version, **firmware update** (native update entity: lights up when an update is available, with release notes, one-click install and progress), firmware update status, latest backup, hardware info (CPU model; cores/mainboard/memory/disk/PCI in attributes), VRRP status, disks (when present), CPU temperature, low log storage binary sensor. The existing "Check for updates / Start firmware upgrade" buttons and the firmware status sensor remain unchanged. |
 | **Extension services** (password auth + iKuai OS 4.x) | Recent speedtest download (per-WAN results in attributes) plus a "Start speedtest" button (auto-picks a healthy WAN port with an IP, skipping abnormal ones). SNMP service status and watchdog status. |
 | **Logs & alerts** | Warning count, log stats (system log count; dial/terminal log counts and latest entries in attributes), message center events (mirrors the web "Logs & alerts" page: user/feature/system logs, message notifications and alarm info). |
 | **Client monitor** (only when clients are tracked) | Each tracked client becomes a `device_tracker` using the router as source, state `home` / `not_home`, attributes include IP, MAC and vendor; wireless clients also expose SSID and signal strength. Each client also gets download/upload rate sensors and an online binary sensor. Use **entity settings → advanced** to attach a zone. |

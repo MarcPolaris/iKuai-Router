@@ -59,6 +59,8 @@ class IkuaiLegacyClient:
         self._last_call = 0.0
         self.available = False
         self.auth_rejected = False
+        # 最近一次 async_login 各次尝试的结果：ok / rejected / unreachable / no_session
+        self._login_outcomes: set[str] = set()
 
     @property
     def base_url(self) -> str:
@@ -72,7 +74,13 @@ class IkuaiLegacyClient:
         Nginx 401 页面（HTML，解析不出 JSON）。另外 V4 前端登录改发
         ``passwd=md5(密码) + pass=base64("salt_11"+密码)`` 双字段，
         实测老载荷在 HTTPS 上仍被接受，故先用老载荷，被拒再换 V4 载荷。
+
+        登录失败时 :attr:`auth_rejected` 只在路由器**有应答且明确没给
+        sess_key**（JSON 里的拒绝）时为 True；连不上 / 超时 / 只回了 HTML
+        页面都不算凭据问题，调用方应按"稍后重试"处理（ConfigEntryNotReady），
+        否则路由器重启或断电后 HA 先起来就会被卡在"重新认证"。
         """
+        self._login_outcomes.clear()
         if await self._login_once():
             self.available = True
             self.auth_rejected = False
@@ -94,7 +102,7 @@ class IkuaiLegacyClient:
             self.auth_rejected = False
             return True
         self.available = False
-        self.auth_rejected = True
+        self.auth_rejected = "rejected" in self._login_outcomes
         return False
 
     async def _login_once(self, v4_payload: bool = False) -> bool:
@@ -131,6 +139,7 @@ class IkuaiLegacyClient:
         except Exception as err:  # noqa: BLE001
             LOGGER.debug("iKuai 传统接口登录失败: %s", err)
             self.available = False
+            self._login_outcomes.add("unreachable")
             return False
 
         key = cookies.get("sess_key") or payload.get("sess_key")
@@ -138,11 +147,14 @@ class IkuaiLegacyClient:
             # payload 为空多半是 HTML/401 页面（scheme 问题），否则才是凭据被拒
             LOGGER.debug(
                 "iKuai 登录被拒（%s），payload=%s",
-                "HTML/401" if not payload else payload.get("message", "无 sess_key"),
+                "HTML/401" if not payload else "路由器有应答",
+                payload,
             )
+            self._login_outcomes.add("rejected" if payload else "no_session")
             return False
 
         self._sess_key = key
+        self._login_outcomes.add("ok")
         return True
 
     @property
@@ -183,7 +195,10 @@ class IkuaiLegacyClient:
         raise_on_error: bool = False,
     ) -> dict[str, Any]:
         if not self._sess_key and not await self.async_login():
-            raise IkuaiLegacyAuthError("未登录")
+            # 路由器明确拒绝才走重新认证；连不上是暂时性故障，交给协调器沿用缓存
+            if self.auth_rejected:
+                raise IkuaiLegacyAuthError("未登录")
+            raise IkuaiLegacyError("尚未登录，且路由器无响应")
 
         payload = await self._async_call_once(func_name, action, param)
         code = payload.get("code")
@@ -213,13 +228,22 @@ class IkuaiLegacyClient:
                 return await self._call_locked(
                     func_name, action, param, _retry=False, raise_on_error=raise_on_error
                 )
-            raise IkuaiLegacyAuthError("会话已过期")
+            # 重登时路由器没应答（重启中 / 断网）不是凭据失效：抛普通错误让协调器
+            # 沿用上一轮数据，别把一次网络抖动升级成 ConfigEntryAuthFailed
+            if self.auth_rejected:
+                raise IkuaiLegacyAuthError("会话已过期，且路由器拒绝了重新登录")
+            raise IkuaiLegacyError("会话已过期，重新登录时路由器无响应")
 
         if code not in (0, None) and payload.get("Result") != 30000:
             msg = f"iKuai {func_name}/{action} 返回 code={code} message={payload.get('message')}"
             if raise_on_error:
                 raise IkuaiLegacyError(msg)
-            LOGGER.debug(msg)
+            if action != "show":
+                # 写操作（重启计划 / 备份 / 测速 / 体检…）被路由器拒绝不能只留 debug 日志：
+                # 按钮侧会照常提示"已开始"，排查时全靠这一条告警
+                LOGGER.warning("iKuai 写操作被路由器拒绝：%s", msg)
+            else:
+                LOGGER.debug(msg)
             return {}
 
         data = payload.get("results") or payload.get("Data") or {}
@@ -645,12 +669,18 @@ class IkuaiLegacyClient:
         """发起一次路由体检（等价于 Web「快速体检」按钮，约 30 秒出分）。"""
         await self.async_call("iksyscheck", "start", {})
 
-    async def get_v4_extras(self) -> dict[str, Any]:
+    async def get_v4_extras(
+        self, previous: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         """Web 4.0 增值端点批量读取（只读）。
 
         每个端点单独容错：老固件/无权限返回空 dict，实体安全降级。
         端点均来自用户真机（192.168.2.1）验证过的func_name。
+
+        ``previous`` 传上一轮结果：某一路被限流/超时返回空时沿用旧值，
+        调用方（如端口映射开关同步）就不会把一次瞬时失败当成"配置被清空"。
         """
+        previous = previous if isinstance(previous, dict) else {}
         specs = {
             "dhcp_overview": ("dhcp_server", "show", {}),
             "dhcp_leases": ("dhcp_lease", "show", {}),
@@ -673,11 +703,11 @@ class IkuaiLegacyClient:
         for name, (func, action, param) in specs.items():
             try:
                 res = await self.async_call(func, action, param)
-                results[name] = res if isinstance(res, dict) else {}
+                results[name] = res if isinstance(res, dict) and res else (previous.get(name) or {})
             except IkuaiLegacyAuthError:
                 raise
             except Exception:
-                results[name] = {}
+                results[name] = previous.get(name) or {}
         return results
 
     async def async_wake(self, mac: str) -> None:

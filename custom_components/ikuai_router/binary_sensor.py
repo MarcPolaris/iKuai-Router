@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any, Final
 
 from homeassistant.components.binary_sensor import (
@@ -14,13 +15,16 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.util import dt as dt_util
 
 from .const import (
     CONF_CPU_THRESHOLD,
+    CONF_DISK_THRESHOLD,
     CONF_ENABLE_CLIENTS,
     CONF_MEM_THRESHOLD,
     CONF_TRACKERS,
     DEFAULT_CPU_THRESHOLD,
+    DEFAULT_DISK_THRESHOLD,
     DEFAULT_MEM_THRESHOLD,
 )
 from .coordinator import IkuaiCoordinator, normalize_mac
@@ -82,7 +86,8 @@ ALERT_SENSORS: Final = (
         icon="mdi:harddisk-remove",
         device_class=BinarySensorDeviceClass.PROBLEM,
         entity_category=EntityCategory.DIAGNOSTIC,
-        is_on_fn=lambda d, e: (dig(d, "system", "log_disk", "use_percent") or 0) >= 90,
+        is_on_fn=lambda d, e: (dig(d, "system", "log_disk", "use_percent") or 0)
+        >= _threshold(e, CONF_DISK_THRESHOLD, DEFAULT_DISK_THRESHOLD),
         attr_fn=lambda d: dict(system(d).get("log_disk") or {}),
     ),
     IkuaiBinaryDescription(
@@ -144,6 +149,15 @@ class IkuaiAlertSensor(IkuaiEntity, BinarySensorEntity):
         return self.entity_description.attr_fn(self.coordinator.data)
 
 
+def _format_connect_since(value: Any) -> Any:
+    """WAN 连接建立时间：路由器给的是秒级时间戳字符串，转成本地时间；解析不了（如 "--"）原样返回。"""
+    try:
+        stamp = datetime.fromtimestamp(int(str(value)), dt_util.DEFAULT_TIME_ZONE)
+    except (TypeError, ValueError, OSError, OverflowError):
+        return value
+    return stamp.strftime("%Y-%m-%d %H:%M:%S")
+
+
 class IkuaiWanConnectivitySensor(IkuaiEntity, BinarySensorEntity):
     """每条 WAN 线路的连通性。"""
 
@@ -174,7 +188,7 @@ class IkuaiWanConnectivitySensor(IkuaiEntity, BinarySensorEntity):
             "protocol": iface.get("protocol"),
             "auto_switch": iface.get("auto_switch"),
             "message": iface.get("errmsg"),
-            "uptime_since": iface.get("connect_since"),
+            "uptime_since": _format_connect_since(iface.get("connect_since")),
         }
 
 
@@ -222,6 +236,8 @@ class IkuaiClientOnlineSensor(IkuaiEntity, BinarySensorEntity):
 
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
     _attr_has_entity_name = False
+    # 名字是「终端名 在线」（动态），translation_key 只用来让属性名走翻译文件
+    _attr_translation_key = "client_online"
 
     def __init__(self, coordinator: IkuaiCoordinator, mac: str) -> None:
         super().__init__(coordinator, clients_device(coordinator), f"client_online_{mac}")
@@ -234,8 +250,13 @@ class IkuaiClientOnlineSensor(IkuaiEntity, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool:
-        # 在线判断看实时表；clients 里掉线后仍有「记忆」记录，不能作为依据
-        return self._mac in (self.coordinator.data or {}).get("clients_online", {})
+        # 实时表在线 → 在线；离线宽限期内（协调器标了 grace）也算在线。
+        # 宽限期外的「记忆」记录不带 grace，不能当在线依据
+        data = self.coordinator.data or {}
+        if self._mac in data.get("clients_online", {}):
+            return True
+        client = data.get("clients", {}).get(self._mac) or {}
+        return client.get("grace") is True
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:

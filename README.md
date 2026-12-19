@@ -9,7 +9,7 @@
 [![Release](https://img.shields.io/github/v/release/MarcPolaris/iKuai-Router?style=for-the-badge&logo=github&color=41BDF5)](https://github.com/MarcPolaris/iKuai-Router/releases)
 [![License](https://img.shields.io/badge/license-MIT-blue?style=for-the-badge)](LICENSE)
 [![Marketplace](https://img.shields.io/badge/Home%20Assistant-Marketplace-41BDF5?style=for-the-badge)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=MarcPolaris&repository=iKuai-Router&category=integration)
-[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2024.11%2B-41BDF5.svg?style=for-the-badge)](https://www.home-assistant.io/)
+[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.8%2B-41BDF5.svg?style=for-the-badge)](https://www.home-assistant.io/)
 [![Stars](https://img.shields.io/github/stars/MarcPolaris/iKuai-Router?style=for-the-badge&color=FFD700)](https://github.com/MarcPolaris/iKuai-Router/stargazers)
 
 [![架构-局域网直连](https://img.shields.io/badge/架构-局域网直连-success?style=flat-square)](#工作原理)
@@ -53,7 +53,7 @@
 | 🔄 **IP 变了不用重加** | 换地址或改了管理密码，条目三点菜单里点 *重新配置* 改一下即可，实体 ID、历史记录和自动化都保留。 |
 | 🌍 **多语言** | 简体中文、English。 |
 
-**实体平台**：sensor · binary_sensor · switch · select · button · device_tracker · event · text
+**实体平台**：sensor · binary_sensor · switch · select · button · device_tracker · event · text · update
 
 <a id="工作原理"></a>
 <a id="架构"></a>
@@ -61,7 +61,7 @@
 
 | 配置 | 连接 | 运行 |
 | :-- | :-- | :-- |
-| 1. 填路由器地址（只填 IP，不带 `http://`）<br>2. 推荐填管理账号密码（完整读写），也可只填 OpenAPI 令牌（只读） | 1. 先试 HTTPS，失败回退 HTTP，跟随 302 重探测真实协议和端口<br>2. 密码档走经典 `/Action/call` + `sess_key` 会话；令牌档走 OpenAPI v4（Bearer）<br>3. 凭据由 Home Assistant 加密存储 | 1. 三档分时轮询：系统 60 秒 / 终端 15 秒 / 日志 30 秒，未到期复用缓存<br>2. 写入类操作即时生效，状态按档位回读<br>3. 所有通信只走局域网，不经过云端 |
+| 1. 填路由器地址（只填 IP，不带 `http://`）<br>2. 推荐填管理账号密码（完整读写），也可只填 OpenAPI 令牌（只读） | 1. 先试 HTTPS，失败回退 HTTP，跟随 302 重探测真实协议和端口<br>2. 密码档走经典 `/Action/call` + `sess_key` 会话；令牌档走 OpenAPI v4（Bearer）<br>3. 凭据由 Home Assistant 保存在本机配置存储（`.storage`，未加密） | 1. 三档分时轮询：系统 60 秒 / 终端 15 秒 / 日志 30 秒，未到期复用缓存<br>2. 写入类操作即时生效，状态按档位回读<br>3. 所有通信只走局域网，不经过云端 |
 
 ```mermaid
 flowchart LR
@@ -96,7 +96,7 @@ flowchart LR
 | **分组对齐 Web 菜单** | 实体按 iKuai OS 4.0 Web 一级菜单分组（系统概览／监控中心／网络配置／策略中心／系统管理／扩展服务／日志告警／终端监控）；实体 ID 与 unique_id 不受影响。 |
 | **V4 增值端点降级** | 密码档才有的 V4 增值端点，在老固件或纯令牌档下自动降级为不可用，不影响其它功能。 |
 | **重启与长任务** | 重启通过「一次性重启计划」实现，约 1 分钟后生效；固件升级和备份是长耗时操作，按钮只负责触发，结果看「固件更新状态」传感器。 |
-| **隐私** | 所有通信仅发生在局域网内，凭据只由 Home Assistant 加密存储，不会发送到别处。 |
+| **隐私** | 所有通信仅发生在局域网内。凭据保存在 Home Assistant 本机的配置存储（`.storage/core.config_entries`，明文 JSON），不会发送到别处；请像保护路由器密码一样保护 HA 的配置目录。 |
 
 <a id="支持范围"></a>
 ## 📊 支持范围
@@ -105,7 +105,7 @@ flowchart LR
 
 | 项目 | 要求 / 实测 |
 | :-- | :-- |
-| Home Assistant | **2024.11** 及以上（实测 **2026.11.0**） |
+| Home Assistant | **2026.8** 及以上（子设备依赖 `DeviceInfo.via_device_id`，更早的版本上子设备实体无法注册；实测 **2026.12.2**） |
 | iKuai 固件 | **4.0 及以上**——OpenAPI v4 在 3.x 及更早版本上不存在 |
 | 认证方式 | 管理账号密码（推荐，完整读写）；OpenAPI 令牌（只读） |
 | 实测环境 | 双 WAN PPPoE，49 台有线终端，无无线网卡 |
@@ -115,7 +115,7 @@ flowchart LR
 <a id="安装"></a>
 ## 📦 安装
 
-**环境要求**：Home Assistant ≥ 2024.11
+**环境要求**：Home Assistant ≥ 2026.8
 
 **Marketplace（推荐，2026.11 及更新）**
 
@@ -175,7 +175,7 @@ Home Assistant 2026.11 起，HACS 已被内置的 **Marketplace（应用市场�
 <a id="实体清单"></a>
 ## 🔍 实体清单
 
-实体按设备分组，子设备通过 `via_device` 挂在主设备下。下表按 iKuai OS 4.0 Web 一级菜单组织，下列明细来自参考环境（2 个 WAN、1 个 LAN、1 块硬盘、无无线）。
+实体按设备分组，子设备通过 `via_device_id` 挂在主设备下。下表按 iKuai OS 4.0 Web 一级菜单组织，下列明细来自参考环境（2 个 WAN、1 个 LAN、1 块硬盘、无无线）。
 
 | 分组 | 实体与说明 |
 | :-- | :-- |
@@ -183,7 +183,7 @@ Home Assistant 2026.11 起，HACS 已被内置的 **Marketplace（应用市场�
 | **监控中心** | CPU 使用率、内存使用率、累计上传/下载。全局连接数、全局上传/下载速率、累计上传/下载。流量最高应用（属性带 **10 类应用流量分布**）、今日分流连接数。二元传感器：CPU 高负载、内存高占用。事件：终端上下线。 |
 | **网络配置** | DHCP 服务（已启用服务端数，属性带租约/静态绑定明细）、IPv6 租约数、静态绑定数量、静态路由数、路由表条目数。每物理网口一个链路二元传感器（速率/双工/MAC 在属性里）；vnet 等虚拟口的速率/连接数/IPv4 也在这一组。在线 AP 数（有无线 AP 才出现）。 |
 | **策略中心** | 全局 MAC 访问控制模式（黑/白名单选择器）、每条 MAC 规则一个开关（路由器上增删后自动增删）。「非绑定 MAC 禁止上网」「智能流控」对应 Web「策略中心 → ARP防护 → ARP绑定」。终端类型数、规则统计、UPnP 映射数、端口映射数。**端口映射开关与明细**：每条映射一个开关（即时生效），「端口映射数」属性带全部规则明细，增删后开关自动增删。防火墙状态（只读）。「拉黑输入的 MAC」「删除输入的 MAC」按钮配合 MAC 输入框使用。 |
-| **系统管理** | 固件版本、固件更新状态、最新备份、硬件信息（CPU 型号，属性带核心/主板/内存/硬盘/PCI）、双机热备状态、磁盘（有硬盘时）、CPU 温度、日志分区空间不足二元传感器。 |
+| **系统管理** | 固件版本、**固件更新**（原生 update 实体：有更新时亮起、查看更新说明、一键安装与进度）、固件更新状态、最新备份、硬件信息（CPU 型号，属性带核心/主板/内存/硬盘/PCI）、双机热备状态、磁盘（有硬盘时）、CPU 温度、日志分区空间不足二元传感器。原有「检测固件更新 / 开始固件升级」按钮与「固件更新状态」传感器保留不变。 |
 | **扩展服务**（密码档 + iKuai OS 4.x） | 最近测速下载（属性带各 WAN 口上下行）+ **发起线路测速**按钮（自动挑有 IP 且正常的 WAN 口，跳过异常口）。SNMP 服务状态、健康检测状态。 |
 | **日志告警** | 告警数量、日志统计（系统日志条数，属性带拨号/终端日志条数与最近明细）、消息中心事件（对齐 Web「日志告警」：用户日志/功能日志/系统日志/消息通知/告警信息）。 |
 | **终端监控**（有追踪终端时才出现） | 每个追踪终端一个 `device_tracker`，来源为路由器，状态 `home` / `not_home`，属性含 IP、MAC、厂商；无线终端还有 SSID 和信号强度。另有下载/上传速率传感器和在线二元传感器。可在「实体设置 → 高级」里挂一个区域。 |

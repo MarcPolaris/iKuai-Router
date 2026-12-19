@@ -1,20 +1,27 @@
 """iKuai Router 集成服务。"""
 from __future__ import annotations
 
+import re
 import time
+from typing import Any
+
 import voluptuous as vol
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 
+from .api import IkuaiError
 from .const import DOMAIN, LOGGER, MODE_BLACKLIST
 from .coordinator import IkuaiCoordinator, normalize_mac
+from .legacy import IkuaiLegacyError
 
 # 爱快经典接口 acl_mac/add 的 comment 字段不接受中文或空格（会返回 2005
 # "Invalid characters"）。留空即可，封禁规则靠 tagname 前缀识别。
 BLOCK_COMMENT = ""
 BLOCK_TAG_PREFIX = "HA_Block_"
+# add_mac_rule 服务的默认备注：同样不能含中文和空格，用下划线连接的 ASCII 标记
+RULE_COMMENT = "Added_by_HomeAssistant"
 
 
 def block_tagname(mac: str) -> str:
@@ -33,6 +40,15 @@ SERVICES: tuple[str, ...] = (
     "call_api",
     "wake_on_lan",
 )
+
+
+async def _write(func: Any, *args: Any) -> Any:
+    """写操作统一报错：路由器拒绝（无权限 / 参数非法）或网络失败转成
+    HomeAssistantError，自动化里能看到失败原因，而不是一段 traceback。"""
+    try:
+        return await func(*args)
+    except (IkuaiError, IkuaiLegacyError) as err:
+        raise HomeAssistantError(f"iKuai 操作失败：{err}") from err
 
 
 def _coordinator(hass: HomeAssistant, device_id: str | None = None) -> IkuaiCoordinator:
@@ -105,15 +121,32 @@ async def async_setup_services(hass: HomeAssistant) -> None:
 
     async def get_offline_history(call: ServiceCall) -> ServiceResponse:
         coordinator = _coordinator(hass, call.data.get("device_id"))
-        res = await coordinator.api.get_offline_clients(call.data.get("limit", 20))
-        history = []
+        limit = max(int(call.data.get("limit") or 20), 1)
+        # 经典接口的终端日志里，在线终端的记录排在最前（它们的 logout_time 每分钟刷新成
+        # 当前时间），所以要多取一些再滤掉在线终端，否则默认 20 条全是正在上网的设备
+        res = await coordinator.api.get_offline_clients(limit * 5 + 60)
+        online = (coordinator.data or {}).get("clients_online", {})
+        online = online if isinstance(online, dict) else {}
+        # 同一台终端的多次历史会话只留最近的一条（logout_time 最大）
+        latest: dict[str, tuple[float, dict[str, Any]]] = {}
         for item in res.get("offline_data", []):
             if not isinstance(item, dict):
                 continue
+            mac = normalize_mac(item.get("mac"))
+            if not mac or mac in online:
+                continue
+            try:
+                logout_at = float(item.get("logout_time") or 0)
+            except (TypeError, ValueError):
+                logout_at = 0.0
+            if mac not in latest or logout_at >= latest[mac][0]:
+                latest[mac] = (logout_at, item)
+        history = []
+        for mac, (_, item) in sorted(latest.items(), key=lambda kv: kv[1][0], reverse=True)[:limit]:
             history.append(
                 {
-                    "name": item.get("termname") or item.get("client_model") or item.get("mac"),
-                    "mac": normalize_mac(item.get("mac")),
+                    "name": item.get("termname") or item.get("client_model") or mac,
+                    "mac": mac,
                     "ip": item.get("ip_addr"),
                     "logout_time": item.get("logout_time"),
                     "total_mb": round(
@@ -134,18 +167,19 @@ async def async_setup_services(hass: HomeAssistant) -> None:
             "mac": mac,
             "enabled": "yes",
             "tagname": call.data.get("tagname") or f"HA_{mac[-5:]}",
-            "comment": call.data.get("comment") or "由 Home Assistant 添加",
+            # 默认备注不能带中文/空格（路由器会拒绝），显式传了 comment 则尊重用户
+            "comment": call.data.get("comment") or RULE_COMMENT,
             "expires": call.data.get("expires", 0),
             "strategy": "day",
             "cycle_time": "all",
             "time": "00:00-23:59",
         }
-        await coordinator.api.add_mac_rule(payload)
+        await _write(coordinator.api.add_mac_rule, payload)
         await coordinator.async_request_refresh()
 
     async def delete_mac_rule(call: ServiceCall) -> None:
         coordinator = _coordinator(hass, call.data.get("device_id"))
-        await coordinator.api.delete_mac_rule(int(call.data["rule_id"]))
+        await _write(coordinator.api.delete_mac_rule, int(call.data["rule_id"]))
         await coordinator.async_request_refresh()
 
     async def block_client(call: ServiceCall) -> None:
@@ -161,7 +195,8 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         minutes = int(call.data.get("minutes", 0))
         expires = int(time.time()) + minutes * 60 if minutes > 0 else 0
         client = coordinator.client_by_mac(mac)
-        await coordinator.api.add_mac_rule(
+        await _write(
+            coordinator.api.add_mac_rule,
             {
                 "mac": mac,
                 "enabled": "yes",
@@ -171,7 +206,7 @@ async def async_setup_services(hass: HomeAssistant) -> None:
                 "strategy": "day",
                 "cycle_time": "all",
                 "time": "00:00-23:59",
-            }
+            },
         )
         LOGGER.info("已临时封禁 %s（%s 分钟）", client.get("name", mac), minutes or "永久")
         await coordinator.async_request_refresh()
@@ -186,7 +221,7 @@ async def async_setup_services(hass: HomeAssistant) -> None:
                 continue
             if not str(rule.get("tagname") or "").startswith(BLOCK_TAG_PREFIX):
                 continue
-            await coordinator.api.delete_mac_rule(int(rule_id))
+            await _write(coordinator.api.delete_mac_rule, int(rule_id))
             removed += 1
         if not removed:
             raise ServiceValidationError(f"{mac} 没有由本集成添加的封禁规则")
@@ -195,8 +230,11 @@ async def async_setup_services(hass: HomeAssistant) -> None:
     async def call_api(call: ServiceCall) -> ServiceResponse:
         coordinator = _coordinator(hass, call.data.get("device_id"))
         api = coordinator.api
+        path = str(call.data["path"])
         if hasattr(api, "_sess_key"):
             # 密码档（经典接口）：path 当 func_name，method 当 action（默认 show）
+            if not re.fullmatch(r"[A-Za-z0-9_\-]+", path):
+                raise ServiceValidationError("经典接口模式下 path 必须是 func_name（字母、数字、下划线、连字符）")
             action = (call.data.get("method") or "show").lower()
             if action in ("get", "read"):
                 action = "show"
@@ -205,10 +243,14 @@ async def async_setup_services(hass: HomeAssistant) -> None:
                 import json
 
                 params = json.loads(params) if params.strip() else {}
-            return await api.async_call(call.data["path"], action, params or {})
+            return await api.async_call(path, action, params or {})
+        # 令牌档：path 直接拼在 base_url 后面，必须限定为路由器本机的 /api/ 路径，
+        # 否则形如 "@other.host/" 的 path 会把 Bearer 令牌发往别的域名
+        if not path.startswith("/api/") or "@" in path or "://" in path:
+            raise ServiceValidationError("path 必须是以 /api/ 开头的路由器本机接口路径")
         return await api.async_call(
             call.data.get("method", "GET"),
-            call.data["path"],
+            path,
             params=call.data.get("params"),
             timeout=float(call.data.get("timeout", 15)),
             raw=bool(call.data.get("return_raw", False)),
@@ -223,7 +265,7 @@ async def async_setup_services(hass: HomeAssistant) -> None:
                 "网络唤醒需要密码档（用户名/密码）且路由器在线，令牌档不支持"
             )
         mac = normalize_mac(call.data["mac"])
-        await legacy.async_wake(mac)
+        await _write(legacy.async_wake, mac)
         return {"mac": mac, "sent": True}
 
     device_field = {vol.Optional("device_id"): cv.string}

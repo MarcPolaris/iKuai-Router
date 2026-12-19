@@ -12,34 +12,34 @@
           "verify_ssl": "校验 SSL 证书（自签证书请关闭）"
         }
       },
-    "reauth_confirm": {
-      "title": "更新凭据",
-      "description": "已保存的凭据已失效。密码档请重新填写路由器管理员用户名和密码；令牌档请填入新的 OpenAPI 令牌。",
-      "data": {
-        "legacy_username": "管理员用户名",
-        "legacy_password": "管理员密码",
-        "token": "OpenAPI 令牌"
+      "reauth_confirm": {
+        "title": "更新凭据",
+        "description": "已保存的凭据已失效。密码档请重新填写路由器管理员用户名和密码；令牌档请填入新的 OpenAPI 令牌。",
+        "data": {
+          "legacy_username": "管理员用户名",
+          "legacy_password": "管理员密码",
+          "token": "OpenAPI 令牌"
+        }
+      },
+      "reconfigure": {
+        "title": "重新配置",
+        "description": "更新路由器地址或账号密码，实体与历史自动沿用。",
+        "data": {
+          "host": "路由器地址",
+          "legacy_username": "管理账号",
+          "legacy_password": "管理密码",
+          "token": "OpenAPI 令牌（可选）",
+          "verify_ssl": "校验 SSL 证书"
+        },
+        "data_description": {
+          "host": "只填 IP 或域名，不用带 http://；换 IP 后改这里即可",
+          "legacy_username": "路由器 Web 管理页的登录账号，推荐填写（可读写全部功能）",
+          "legacy_password": "管理账号对应的密码；与下方令牌至少填一个",
+          "token": "只读接入时用。获取路径：路由器后台 → 系统设置 → 爱快云/API → 新建令牌",
+          "verify_ssl": "自签证书的路由器请保持关闭"
+        }
       }
     },
-    "reconfigure": {
-      "title": "重新配置",
-      "description": "更新路由器地址或账号密码，实体与历史自动沿用。",
-      "data": {
-        "host": "路由器地址",
-        "legacy_username": "管理账号",
-        "legacy_password": "管理密码",
-        "token": "OpenAPI 令牌（可选）",
-        "verify_ssl": "校验 SSL 证书"
-      },
-      "data_description": {
-        "host": "只填 IP 或域名，不用带 http://；换 IP 后改这里即可",
-        "legacy_username": "路由器 Web 管理页的登录账号，推荐填写（可读写全部功能）",
-        "legacy_password": "管理账号对应的密码；与下方令牌至少填一个",
-        "token": "只读接入时用。获取路径：路由器后台 → 系统设置 → 爱快云/API → 新建令牌",
-        "verify_ssl": "自签证书的路由器请保持关闭"
-      }
-    }
-  },
     "error": {
       "invalid_auth": "账号密码或令牌无效",
       "cannot_connect": "无法连接路由器，请检查地址与网络",
@@ -52,9 +52,9 @@
     },
     "abort": {
       "already_configured": "该路由器已经添加过了",
-    "reauth_successful": "令牌已更新",
-    "reconfigure_successful": "路由器连接信息已更新，实体与历史数据保留"
-  }
+      "reauth_successful": "令牌已更新",
+      "reconfigure_successful": "路由器连接信息已更新，实体与历史数据保留"
+    }
   },
   "options": {
     "step": {
@@ -93,10 +93,38 @@
   "entity": {
     "sensor": {
       "cpu_load": {
-        "name": "CPU 使用率"
+        "name": "CPU 使用率",
+        "state_attributes": {
+          "cores": {
+            "name": "CPU 核心数"
+          },
+          "per_core": {
+            "name": "各核心占用"
+          },
+          "freq": {
+            "name": "频率 (MHz)"
+          }
+        }
       },
       "memory_usage": {
-        "name": "内存使用率"
+        "name": "内存使用率",
+        "state_attributes": {
+          "total": {
+            "name": "内存总量 (MB)"
+          },
+          "available": {
+            "name": "可用内存 (MB)"
+          },
+          "free": {
+            "name": "空闲内存 (MB)"
+          },
+          "cached": {
+            "name": "缓存 (MB)"
+          },
+          "buffers": {
+            "name": "缓冲 (MB)"
+          }
+        }
       },
       "uptime": {
         "name": "运行时长"
@@ -105,16 +133,54 @@
         "name": "CPU 温度"
       },
       "online_users": {
-        "name": "在线终端数"
+        "name": "在线终端数",
+        "state_attributes": {
+          "wired": {
+            "name": "有线终端"
+          },
+          "wireless": {
+            "name": "无线终端"
+          },
+          "24g": {
+            "name": "2.4G 终端"
+          },
+          "5g": {
+            "name": "5G 终端"
+          }
+        }
       },
       "connection_count": {
-        "name": "连接数"
+        "name": "连接数",
+        "state_attributes": {
+          "tcp": {
+            "name": "TCP 连接"
+          },
+          "udp": {
+            "name": "UDP 连接"
+          },
+          "icmp": {
+            "name": "ICMP 连接"
+          },
+          "ipv6": {
+            "name": "IPv6 连接"
+          }
+        }
       },
       "upload_speed": {
-        "name": "上传速度"
+        "name": "上传速度",
+        "state_attributes": {
+          "ipv6_upload_speed_mb": {
+            "name": "IPv6 上传速度 (MB/s)"
+          }
+        }
       },
       "download_speed": {
-        "name": "下载速度"
+        "name": "下载速度",
+        "state_attributes": {
+          "ipv6_download_speed_mb": {
+            "name": "IPv6 下载速度 (MB/s)"
+          }
+        }
       },
       "total_upload": {
         "name": "累计上传"
@@ -123,31 +189,193 @@
         "name": "累计下载"
       },
       "wan_ip": {
-        "name": "WAN IP"
+        "name": "WAN IP",
+        "state_attributes": {
+          "all_wan_ips": {
+            "name": "所有 WAN 口 IP"
+          },
+          "wan_online": {
+            "name": "WAN 在线数"
+          }
+        }
       },
       "ap_online": {
-        "name": "在线 AP 数"
+        "name": "在线 AP 数",
+        "state_attributes": {
+          "ap_total": {
+            "name": "AP 总数"
+          },
+          "ap_offline": {
+            "name": "AP 离线"
+          },
+          "clients_24g": {
+            "name": "2.4G 终端"
+          },
+          "clients_5g": {
+            "name": "5G 终端"
+          },
+          "clients_active": {
+            "name": "活跃终端"
+          }
+        }
       },
       "dhcp_static": {
-        "name": "静态绑定数量"
+        "name": "静态绑定数量",
+        "state_attributes": {
+          "bindings": {
+            "name": "静态绑定明细"
+          }
+        }
       },
       "traffic_today": {
-        "name": "今日总流量"
+        "name": "今日总流量",
+        "state_attributes": {
+          "clients": {
+            "name": "终端数"
+          },
+          "top_talker": {
+            "name": "流量最高终端"
+          },
+          "ranking": {
+            "name": "流量排行 TOP10"
+          }
+        }
       },
       "firmware_version": {
-        "name": "固件版本"
+        "name": "固件版本",
+        "state_attributes": {
+          "modelname": {
+            "name": "型号"
+          },
+          "verstring": {
+            "name": "完整版本"
+          },
+          "version": {
+            "name": "版本"
+          },
+          "build_date": {
+            "name": "构建日期"
+          },
+          "arch": {
+            "name": "架构"
+          },
+          "sysbit": {
+            "name": "系统位数"
+          },
+          "verflags": {
+            "name": "版本标记"
+          },
+          "is_enterprise": {
+            "name": "企业版"
+          },
+          "support_i18n": {
+            "name": "支持多语言"
+          },
+          "support_dingtalk": {
+            "name": "支持钉钉"
+          },
+          "support_lcd": {
+            "name": "支持 LCD 屏"
+          },
+          "bootguide": {
+            "name": "启动方式"
+          },
+          "sn": {
+            "name": "序列号"
+          }
+        }
       },
       "upgrade_status": {
-        "name": "固件更新状态"
+        "name": "固件更新状态",
+        "state_attributes": {
+          "current_version": {
+            "name": "当前版本"
+          },
+          "latest_version": {
+            "name": "最新版本"
+          },
+          "version_type": {
+            "name": "版本类型",
+            "state": {
+              "alpha": "内测版",
+              "beta": "公测版",
+              "rc": "候选版",
+              "stable": "正式版"
+            }
+          },
+          "build_date": {
+            "name": "构建日期"
+          },
+          "update_content": {
+            "name": "更新内容"
+          },
+          "libproto_ver": {
+            "name": "协议库版本"
+          },
+          "libaudit_ver": {
+            "name": "审计库版本"
+          },
+          "libdomain_ver": {
+            "name": "域名库版本"
+          },
+          "new_libproto_ver": {
+            "name": "新协议库版本"
+          },
+          "new_libaudit_ver": {
+            "name": "新审计库版本"
+          },
+          "new_libdomain_ver": {
+            "name": "新域名库版本"
+          },
+          "upgrade_status": {
+            "name": "升级状态码"
+          },
+          "upgrade_message": {
+            "name": "升级消息"
+          }
+        }
       },
       "latest_backup": {
-        "name": "最新备份"
+        "name": "最新备份",
+        "state_attributes": {
+          "version": {
+            "name": "备份时的固件版本"
+          },
+          "size": {
+            "name": "文件大小 (字节)"
+          },
+          "timestamp": {
+            "name": "备份时间"
+          },
+          "count": {
+            "name": "备份文件数"
+          }
+        }
       },
       "iface_upload": {
-        "name": "{iface} 上传速度"
+        "name": "{iface} 上传速度",
+        "state_attributes": {
+          "ip": {
+            "name": "IP 地址"
+          },
+          "protocol": {
+            "name": "协议"
+          },
+          "connected": {
+            "name": "已连接"
+          },
+          "dropped_up": {
+            "name": "丢包 (上行)"
+          }
+        }
       },
       "iface_download": {
-        "name": "{iface} 下载速度"
+        "name": "{iface} 下载速度",
+        "state_attributes": {
+          "dropped_down": {
+            "name": "丢包 (下行)"
+          }
+        }
       },
       "iface_total_up": {
         "name": "{iface} 累计上传"
@@ -174,15 +402,68 @@
         "name": "磁盘已用"
       },
       "disk_usage": {
-        "name": "磁盘使用率"
+        "name": "磁盘使用率",
+        "state_attributes": {
+          "partitions": {
+            "name": "分区"
+          },
+          "system_disk": {
+            "name": "系统盘"
+          }
+        }
       },
       "client_download": {
-        "name": "下载速率"
+        "name": "下载速率",
+        "state_attributes": {
+          "mac": {
+            "name": "MAC"
+          },
+          "ip": {
+            "name": "IP 地址"
+          },
+          "vendor": {
+            "name": "厂商"
+          },
+          "interface": {
+            "name": "接口"
+          },
+          "online_since": {
+            "name": "上线时间"
+          },
+          "total_up_mb": {
+            "name": "累计上传 (MB)"
+          },
+          "total_down_mb": {
+            "name": "累计下载 (MB)"
+          }
+        }
       },
       "client_upload": {
-        "name": "上传速率"
+        "name": "上传速率",
+        "state_attributes": {
+          "mac": {
+            "name": "MAC"
+          },
+          "ip": {
+            "name": "IP 地址"
+          },
+          "vendor": {
+            "name": "厂商"
+          },
+          "interface": {
+            "name": "接口"
+          },
+          "online_since": {
+            "name": "上线时间"
+          },
+          "total_up_mb": {
+            "name": "累计上传 (MB)"
+          },
+          "total_down_mb": {
+            "name": "累计下载 (MB)"
+          }
+        }
       },
-      "state_attributes": {},
       "iface_ip": {
         "name": "{iface} IPv4 地址"
       },
@@ -208,16 +489,54 @@
         "name": "全局累计上传"
       },
       "warnings": {
-        "name": "告警数量"
+        "name": "告警数量",
+        "state_attributes": {
+          "total": {
+            "name": "告警总数"
+          },
+          "levels": {
+            "name": "分级统计"
+          },
+          "bind_status": {
+            "name": "绑定状态"
+          }
+        }
       },
       "speedtest_download": {
-        "name": "最近测速下载"
+        "name": "最近测速下载",
+        "state_attributes": {
+          "status": {
+            "name": "任务状态"
+          },
+          "interfaces": {
+            "name": "测速线路"
+          },
+          "per_wan": {
+            "name": "各线路结果"
+          }
+        }
       },
       "app_flow_top": {
-        "name": "流量最高应用"
+        "name": "流量最高应用",
+        "state_attributes": {
+          "top_apps": {
+            "name": "应用流量 TOP10"
+          }
+        }
       },
       "terminal_types": {
-        "name": "终端类型数"
+        "name": "终端类型数",
+        "state_attributes": {
+          "terminal_total": {
+            "name": "终端总数"
+          },
+          "by_type": {
+            "name": "按类型统计"
+          },
+          "today_total_bytes": {
+            "name": "今日总流量 (字节)"
+          }
+        }
       },
       "dhcp6_leases": {
         "name": "IPv6 租约数"
@@ -241,13 +560,53 @@
         "name": "{iface} 链路质量"
       },
       "hardware_info": {
-        "name": "硬件信息"
+        "name": "硬件信息",
+        "state_attributes": {
+          "cpu_bits": {
+            "name": "CPU 位数"
+          },
+          "cpu_mhz": {
+            "name": "CPU 频率"
+          },
+          "cpu_cache": {
+            "name": "CPU 缓存"
+          },
+          "cpu_cores": {
+            "name": "CPU 核心数"
+          },
+          "cpu_threads": {
+            "name": "CPU 线程数"
+          },
+          "mainboard": {
+            "name": "主板"
+          },
+          "memory_mb": {
+            "name": "内存 (MB)"
+          },
+          "hdd": {
+            "name": "硬盘"
+          },
+          "pci_devices": {
+            "name": "PCI 设备"
+          }
+        }
       },
       "vrrp_status": {
         "name": "双机热备"
       },
       "dhcp_overview": {
-        "name": "DHCP 服务"
+        "name": "DHCP 服务",
+        "state_attributes": {
+          "servers": {
+            "name": "DHCP 服务端"
+          },
+          "lease_total": {
+            "name": "租约数"
+          },
+          "leases": {
+            "name": "租约明细"
+          }
+        }
       },
       "static_route_count": {
         "name": "静态路由数"
@@ -259,13 +618,38 @@
         "name": "UPnP 映射数"
       },
       "dnat_count": {
-        "name": "端口映射数"
+        "name": "端口映射数",
+        "state_attributes": {
+          "rules": {
+            "name": "映射明细"
+          }
+        }
       },
       "rule_stats": {
         "name": "规则统计"
       },
       "log_stats": {
-        "name": "日志统计"
+        "name": "日志统计",
+        "state_attributes": {
+          "system_log_total": {
+            "name": "系统日志条数"
+          },
+          "system_log_last": {
+            "name": "系统日志最近一条"
+          },
+          "dial_log_total": {
+            "name": "拨号日志条数"
+          },
+          "dial_log_last": {
+            "name": "拨号日志最近一条"
+          },
+          "terminal_log_total": {
+            "name": "终端日志条数"
+          },
+          "terminal_log_last": {
+            "name": "终端日志最近一条"
+          }
+        }
       },
       "cflow_today": {
         "name": "今日分流连接数"
@@ -279,30 +663,197 @@
     },
     "binary_sensor": {
       "firewall_status": {
-        "name": "防火墙开关"
+        "name": "防火墙开关",
+        "state_attributes": {
+          "raw": {
+            "name": "原始值"
+          }
+        }
       },
       "cpu_high": {
-        "name": "CPU 高负载"
+        "name": "CPU 高负载",
+        "state_attributes": {
+          "cpu_load": {
+            "name": "CPU 使用率"
+          }
+        }
       },
       "memory_high": {
-        "name": "内存高占用"
+        "name": "内存高占用",
+        "state_attributes": {
+          "total": {
+            "name": "内存总量 (MB)"
+          },
+          "available": {
+            "name": "可用内存 (MB)"
+          },
+          "free": {
+            "name": "空闲内存 (MB)"
+          },
+          "cached": {
+            "name": "缓存 (MB)"
+          },
+          "buffers": {
+            "name": "缓冲 (MB)"
+          }
+        }
       },
       "log_disk_low": {
-        "name": "日志分区空间不足"
+        "name": "日志分区空间不足",
+        "state_attributes": {
+          "partition": {
+            "name": "分区"
+          },
+          "total": {
+            "name": "总容量"
+          },
+          "used": {
+            "name": "已用"
+          },
+          "available": {
+            "name": "可用"
+          },
+          "use_percent": {
+            "name": "使用率 (%)"
+          }
+        }
       },
       "wan_connectivity": {
-        "name": "{iface} 线路状态"
+        "name": "{iface} 线路状态",
+        "state_attributes": {
+          "ip": {
+            "name": "IP 地址"
+          },
+          "gateway": {
+            "name": "网关"
+          },
+          "protocol": {
+            "name": "协议"
+          },
+          "auto_switch": {
+            "name": "自动切换"
+          },
+          "message": {
+            "name": "线路消息"
+          },
+          "uptime_since": {
+            "name": "连接建立时间"
+          }
+        }
       },
       "port_link": {
-        "name": "{port} 链路"
+        "name": "{port} 链路",
+        "state_attributes": {
+          "interface": {
+            "name": "所属接口"
+          },
+          "speed": {
+            "name": "速率 (Mbps)"
+          },
+          "duplex": {
+            "name": "双工模式"
+          },
+          "mac": {
+            "name": "MAC"
+          },
+          "model": {
+            "name": "网卡型号"
+          },
+          "driver": {
+            "name": "驱动"
+          }
+        }
+      },
+      "client_online": {
+        "state_attributes": {
+          "mac": {
+            "name": "MAC"
+          },
+          "ip": {
+            "name": "IP 地址"
+          },
+          "vendor": {
+            "name": "厂商"
+          },
+          "interface": {
+            "name": "接口"
+          },
+          "online_since": {
+            "name": "上线时间"
+          },
+          "total_up_mb": {
+            "name": "累计上传 (MB)"
+          },
+          "total_down_mb": {
+            "name": "累计下载 (MB)"
+          },
+          "buffered": {
+            "name": "离线缓冲中"
+          }
+        }
       }
     },
     "switch": {
       "mac_rule": {
-        "name": "MAC 规则"
+        "name": "MAC 规则",
+        "state_attributes": {
+          "mac": {
+            "name": "MAC"
+          },
+          "terminal": {
+            "name": "终端"
+          },
+          "comment": {
+            "name": "备注"
+          },
+          "schedule": {
+            "name": "生效时间"
+          },
+          "expires": {
+            "name": "有效期"
+          },
+          "rule_id": {
+            "name": "规则 ID"
+          },
+          "mode": {
+            "name": "模式",
+            "state": {
+              "blacklist": "黑名单",
+              "whitelist": "白名单"
+            }
+          }
+        }
       },
       "dnat_rule": {
-        "name": "端口映射 {rule_id}"
+        "name": "端口映射 {rule_id}",
+        "state_attributes": {
+          "comment": {
+            "name": "备注"
+          },
+          "protocol": {
+            "name": "协议",
+            "state": {
+              "tcp": "TCP",
+              "udp": "UDP",
+              "icmp": "ICMP"
+            }
+          },
+          "external_port": {
+            "name": "外部端口"
+          },
+          "internal": {
+            "name": "内部地址"
+          },
+          "interface": {
+            "name": "WAN 口",
+            "state": {
+              "all": "全部线路"
+            }
+          },
+          "rule_id": {
+            "name": "规则 ID"
+          }
+        }
       }
     },
     "select": {
@@ -315,7 +866,18 @@
         "name": "重启路由器"
       },
       "reconnect_wan": {
-        "name": "重拨 {wan}"
+        "name": "重拨 {wan}",
+        "state_attributes": {
+          "interface": {
+            "name": "接口"
+          },
+          "ip": {
+            "name": "当前 IP"
+          },
+          "connected": {
+            "name": "已连接"
+          }
+        }
       },
       "check_upgrade": {
         "name": "检测固件更新"
@@ -327,10 +889,33 @@
         "name": "开始固件升级"
       },
       "mac_block": {
-        "name": "拉黑输入的 MAC"
+        "name": "拉黑输入的 MAC",
+        "state_attributes": {
+          "input_macs": {
+            "name": "输入框中的 MAC"
+          },
+          "blocked_by_ha": {
+            "name": "本集成已拉黑的 MAC"
+          }
+        }
       },
       "mac_unblock": {
-        "name": "删除输入的 MAC"
+        "name": "删除输入的 MAC",
+        "state_attributes": {
+          "input_macs": {
+            "name": "输入框中的 MAC"
+          },
+          "blocked_by_ha": {
+            "name": "本集成已拉黑的 MAC"
+          },
+          "mode": {
+            "name": "模式",
+            "state": {
+              "blacklist": "黑名单",
+              "whitelist": "白名单"
+            }
+          }
+        }
       },
       "speedtest": {
         "name": "发起线路测速"
@@ -341,24 +926,173 @@
     },
     "event": {
       "terminal_presence": {
-        "name": "终端上下线"
+        "name": "终端上下线",
+        "state_attributes": {
+          "mac": {
+            "name": "MAC"
+          },
+          "ip": {
+            "name": "IP 地址"
+          },
+          "name": {
+            "name": "终端名称"
+          },
+          "client_type": {
+            "name": "终端类型"
+          },
+          "vendor": {
+            "name": "厂商"
+          },
+          "online_time": {
+            "name": "在线时长 (秒)"
+          },
+          "timestamp": {
+            "name": "时间"
+          }
+        }
       },
       "system_log": {
-        "name": "系统日志"
+        "name": "系统日志",
+        "state_attributes": {
+          "content": {
+            "name": "内容"
+          },
+          "level": {
+            "name": "级别"
+          },
+          "module": {
+            "name": "模块"
+          },
+          "timestamp": {
+            "name": "时间"
+          }
+        }
       },
       "ddns_log": {
-        "name": "DDNS 日志"
+        "name": "DDNS 日志",
+        "state_attributes": {
+          "domain": {
+            "name": "域名"
+          },
+          "ip": {
+            "name": "IP 地址"
+          },
+          "result": {
+            "name": "结果"
+          },
+          "event": {
+            "name": "事件"
+          },
+          "timestamp": {
+            "name": "时间"
+          }
+        }
       },
       "wireless_log": {
-        "name": "无线终端日志"
+        "name": "无线终端日志",
+        "state_attributes": {
+          "mac": {
+            "name": "MAC"
+          },
+          "name": {
+            "name": "终端名称"
+          },
+          "ssid": {
+            "name": "SSID"
+          },
+          "action": {
+            "name": "动作"
+          },
+          "signal": {
+            "name": "信号 (dBm)"
+          },
+          "reason": {
+            "name": "原因"
+          }
+        }
       },
       "message_center": {
-        "name": "消息中心"
+        "name": "消息中心",
+        "state_attributes": {
+          "title": {
+            "name": "标题"
+          },
+          "detail": {
+            "name": "详情"
+          },
+          "type": {
+            "name": "类型"
+          },
+          "status": {
+            "name": "状态"
+          },
+          "received_at": {
+            "name": "接收时间"
+          }
+        }
       }
     },
     "text": {
       "mac_input": {
-        "name": "MAC 输入"
+        "name": "MAC 输入",
+        "state_attributes": {
+          "macs": {
+            "name": "已识别的 MAC"
+          }
+        }
+      }
+    },
+    "update": {
+      "firmware_update": {
+        "name": "固件更新"
+      }
+    },
+    "device_tracker": {
+      "tracked_client": {
+        "state_attributes": {
+          "mac": {
+            "name": "MAC"
+          },
+          "ip": {
+            "name": "IP 地址"
+          },
+          "vendor": {
+            "name": "厂商"
+          },
+          "interface": {
+            "name": "接口"
+          },
+          "online_since": {
+            "name": "上线时间"
+          },
+          "total_up_mb": {
+            "name": "累计上传 (MB)"
+          },
+          "total_down_mb": {
+            "name": "累计下载 (MB)"
+          },
+          "client_type": {
+            "name": "终端类型"
+          },
+          "ssid": {
+            "name": "SSID"
+          },
+          "signal_dbm": {
+            "name": "信号强度 (dBm)"
+          },
+          "ap_mac": {
+            "name": "AP 的 MAC"
+          },
+          "buffered": {
+            "name": "离线缓冲中"
+          },
+          "configured": {
+            "name": "已配置追踪"
+          },
+          "in_zones": {
+            "name": "所在区域"
+          }
+        }
       }
     }
   },

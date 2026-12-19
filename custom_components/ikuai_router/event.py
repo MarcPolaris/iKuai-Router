@@ -1,7 +1,6 @@
 """iKuai Router 事件平台：终端上下线、系统日志、DDNS、无线、消息中心。"""
 from __future__ import annotations
 
-import time
 from dataclasses import dataclass
 from typing import Any, Final
 
@@ -9,8 +8,9 @@ from homeassistant.components.event import EventEntity, EventEntityDescription
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.util import dt as dt_util
 
-from .coordinator import IkuaiCoordinator
+from .coordinator import IkuaiCoordinator, normalize_mac
 from .entity import IkuaiEntity, device_for_key
 
 EVENT_KINDS: Final = (
@@ -51,11 +51,20 @@ class IkuaiEvent(IkuaiEntity, EventEntity):
     """把协调器增量数据转成 HA 事件。"""
 
     entity_description: IkuaiEventDescription
-    _attr_event_types = ["online", "offline", "message", "ddns", "system", "wireless"]
+
+    # 每个事件实体只声明自己会触发的事件类型；之前所有实体都把 6 种类型列全了
+    _EVENT_TYPES: Final[dict[str, tuple[str, ...]]] = {
+        "presence": ("online", "offline"),
+        "system": ("system",),
+        "ddns": ("ddns",),
+        "wireless": ("wireless",),
+        "messages": ("message",),
+    }
 
     def __init__(self, coordinator: IkuaiCoordinator, desc: IkuaiEventDescription) -> None:
         super().__init__(coordinator, device_for_key(coordinator, desc.key, "main"), f"event_{desc.key}")
         self.entity_description = desc
+        self._attr_event_types = list(self._EVENT_TYPES.get(desc.data_key, ()))
         self._seen: set[str] = set()
 
     async def async_added_to_hass(self) -> None:
@@ -89,16 +98,33 @@ class IkuaiEvent(IkuaiEntity, EventEntity):
             raw = "|".join(str(item.get(k)) for k in ("type", "title", "detail", "content", "mac"))
         return f"{self.entity_description.data_key}_{raw}"
 
+    def _presence_name(self, item: dict[str, Any]) -> str | None:
+        """日志行自带的名字优先；没有（终端没备注）就取协调器里的终端名（在线名单 / 终端记忆）。"""
+        raw = item.get("termname") or item.get("client_model")
+        if raw:
+            return str(raw)
+        mac = normalize_mac(item.get("mac") or "")
+        return self.coordinator.known_client_names.get(mac) if mac else None
+
     def _fire(self, item: dict[str, Any]) -> None:
         kind = self.entity_description.data_key
         if kind == "presence":
-            event_type = "offline" if int(item.get("logout_time") or 0) > 0 else "online"
+            if item.get("offline") is True:
+                # 协调器对比在线名单后补发的下线记录
+                event_type = "offline"
+            elif self.coordinator.legacy is not None:
+                # 经典接口的终端日志：一条记录就是一次上线。logout_time 对在线终端也会
+                # 每分钟刷新成当前时间，从来不为 0，不能拿来判断下线
+                event_type = "online"
+            else:
+                # 令牌档沿用原有判断：logout_time > 0 视为下线记录
+                event_type = "offline" if int(item.get("logout_time") or 0) > 0 else "online"
             self._trigger_event(
                 event_type,
                 {
                     "mac": item.get("mac"),
                     "ip": item.get("ip_addr"),
-                    "name": item.get("termname") or item.get("client_model"),
+                    "name": self._presence_name(item),
                     "client_type": item.get("client_type"),
                     "vendor": item.get("client_vendor"),
                     "online_time": item.get("online_time"),
@@ -146,6 +172,7 @@ class IkuaiEvent(IkuaiEntity, EventEntity):
                     "detail": item.get("detail"),
                     "type": item.get("type"),
                     "status": item.get("status"),
-                    "received_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+                    # 按 HA 配置的时区记时间；time.strftime 在 HA OS 上给出的是 UTC
+                    "received_at": dt_util.now().strftime("%Y-%m-%d %H:%M:%S"),
                 },
             )

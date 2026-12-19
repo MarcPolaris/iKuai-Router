@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -11,6 +11,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
 
 from .api import IkuaiApi, IkuaiAuthError, IkuaiError
 from .legacy import IkuaiLegacyAuthError
@@ -69,6 +70,25 @@ def _kb_to_mb(value: Any) -> float | None:
         return round(float(value) / 1024, 2)
     except (TypeError, ValueError):
         return None
+
+
+def _keep_previous(previous: dict[str, Any], key: str, value: Any) -> Any:
+    """本轮拿到非空数据就用它；失败/空响应时沿用上一轮缓存，没有缓存才落空 dict。
+
+    与 REST 档 ``_extract`` 的做法一致：单路瞬时失败（限流 / 超时）不清空实体。
+    """
+    if isinstance(value, dict) and value:
+        return value
+    return previous.get(key) or {}
+
+
+def _online_seconds(since: Any, now: datetime) -> int | None:
+    """上线时间（路由器给的是本地时间字符串）到现在经过的秒数；解析不了返回 None。"""
+    try:
+        started = datetime.strptime(str(since), "%Y-%m-%d %H:%M:%S")
+    except (TypeError, ValueError):
+        return None
+    return max(int((now.replace(tzinfo=None) - started).total_seconds()), 0)
 
 
 def normalize_mac(mac: str | None) -> str:
@@ -269,7 +289,9 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         self.legacy.get_terminal_stats(),
                         self.legacy.get_dhcp6_leases(),
                         self.legacy.get_hardware_info(),
-                        self.legacy.get_v4_extras(),
+                        # 逐端点沿用上一轮结果：dnat 等单路被限流时不清空，
+                        # 端口映射开关实体也就不会被误判为"规则已删除"
+                        self.legacy.get_v4_extras(frag["system"].get("extras")),
                         self.legacy.get_homepage(self._configured_wans),
                         self.legacy.get_syscheck(),
                         return_exceptions=True,
@@ -283,16 +305,16 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         if isinstance(val, IkuaiLegacyAuthError):
                             # 凭据失效：让整轮抛 ConfigEntryAuthFailed 拉起重新认证
                             raise IkuaiAuthError(str(val)) from val
-                        frag["system"][name] = val if isinstance(val, dict) else {}
+                        frag["system"][name] = _keep_previous(frag["system"], name, val)
                     if isinstance(extras_res, IkuaiLegacyAuthError):
                         raise IkuaiAuthError(str(extras_res)) from extras_res
-                    frag["system"]["extras"] = extras_res if isinstance(extras_res, dict) else {}
+                    frag["system"]["extras"] = _keep_previous(frag["system"], "extras", extras_res)
                     if isinstance(home_res, IkuaiLegacyAuthError):
                         raise IkuaiAuthError(str(home_res)) from home_res
                     if isinstance(home_res, Exception):
-                        # homepage 整体失败会清空首页大盘实体，必须留痕可查
+                        # homepage 整体失败要让排查时留痕（数据沿用上一轮）
                         LOGGER.warning("iKuai homepage 聚合接口失败: %r", home_res)
-                    frag["system"]["homepage"] = home_res if isinstance(home_res, dict) else {}
+                    frag["system"]["homepage"] = _keep_previous(frag["system"], "homepage", home_res)
 
             # ---- clients 档（终端/流量/DHCP/在线记录）----
             if self._tier_due("clients", self.clients_interval):
@@ -434,6 +456,7 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         data["syscheck"] = system.get("syscheck") or {}
 
         online_map = self._parse_clients(clients_res)
+        self._add_offline_events(data, online_map)
         data["clients_online"] = online_map
         data["clients"] = self._apply_tracker_grace(online_map)
         await self._async_save_memory()
@@ -500,8 +523,10 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.sw_version = verinfo.get("version") or verinfo.get("verstring") or None
         self.hw_version = verinfo.get("arch") or None
 
-        cpu_list = _as_list(sysinfo.get("cpu"))
-        cpu_load = _to_float(cpu_list[0]) if cpu_list else None
+        # cpu 是逐核占用列表（真机实测 ["3.00%", "3.00%"]）：整体占用取各核平均，
+        # 只看第 0 核会在单核忙时虚高、其它核忙时漏报
+        cpu_list = [v for v in (_to_float(x) for x in _as_list(sysinfo.get("cpu"))) if v is not None]
+        cpu_load = round(sum(cpu_list) / len(cpu_list), 2) if cpu_list else None
         temp_list = _as_list(sysinfo.get("cputemp"))
         temperature = _to_float(temp_list[0]) if temp_list else None
 
@@ -536,6 +561,7 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return {
             "cpu_load": cpu_load,
             "cpu_cores": len(cpu_list),
+            "cpu_per_core": cpu_list,
             "freq": _as_list(sysinfo.get("freq")),
             "memory_usage": _to_float(memory.get("used")),
             "memory_detail": {
@@ -661,9 +687,11 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             name = str(name or "")
             if not name.startswith("wan") or name in parsed:
                 continue
-            children = children.get(name, [])
+            # 注意用新变量名：这里若复用 children 会把外层的 dict 覆盖成 list，
+            # 第二个离线 WAN 再 .get() 就抛 AttributeError，整轮刷新失败
+            subs = children.get(name, [])
             connected = str((check or {}).get("result", "")).lower() in ("success", "ok", "1") or any(
-                str(c.get("result", "")).lower() in ("success", "ok", "1") for c in children
+                str(c.get("result", "")).lower() in ("success", "ok", "1") for c in subs
             )
             parsed[name] = {
                 "name": name,
@@ -739,6 +767,37 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             }
         return online
 
+    def _add_offline_events(self, data: dict[str, Any], online_map: dict[str, Any]) -> None:
+        """把本轮从在线名单里消失的终端补成下线事件。
+
+        经典接口的终端日志只在上线时新增记录（logout_time 对在线终端也会每分钟刷新），
+        下线没有记录可查，只能拿上一轮的在线名单做对比。令牌档的日志自带下线记录，不走这里。
+        """
+        if self.legacy is None:
+            return
+        previous = (self.data or {}).get("clients_online", {}) if isinstance(self.data, dict) else {}
+        if not previous or not online_map:
+            # 没有上一轮名单，或本轮名单为空（多半是接口没返回完整数据）：不下结论
+            return
+        now = dt_util.now()
+        for mac, client in previous.items():
+            if mac in online_map or not isinstance(client, dict):
+                continue
+            data["events"]["presence"].append(
+                {
+                    # id 只用于事件实体去重，同一条终端再次下线时必须是新的 id
+                    "id": f"offline-{mac}-{int(now.timestamp())}",
+                    "offline": True,
+                    "mac": mac,
+                    "ip_addr": client.get("ip"),
+                    "termname": client.get("name"),
+                    "client_type": client.get("client_type"),
+                    "client_vendor": client.get("vendor"),
+                    "online_time": _online_seconds(client.get("online_since"), now),
+                    "date_time": now.strftime("%Y-%m-%d %H:%M:%S"),
+                }
+            )
+
     def _trackers(self) -> dict[str, Any]:
         trackers = self.entry.options.get(CONF_TRACKERS) or self.entry.data.get(CONF_TRACKERS) or {}
         return trackers if isinstance(trackers, dict) else {}
@@ -785,11 +844,13 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     cached["upload"] = 0
                     cached["download"] = 0
                     cached["offline_buffering"] = True
+                    # grace 是「宽限期内仍算在线」的唯一依据；tracker / 在线二元传感器读它
+                    cached["grace"] = True
                     result[mac] = cached
                 continue
 
-            # 宽限期已过：用「记忆」补一条离线记录，名称/IP 不丢，
-            # 实体在线状态由 clients_online 判断，不受此影响。
+            # 宽限期已过：用「记忆」补一条离线记录，名称/IP 不丢。
+            # 这条记录不带 grace，实体在线状态仍是离线（clients_online 里没有）。
             mem = self._client_memory.get(mac)
             if mem:
                 stub = dict(mem)
@@ -1037,17 +1098,29 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         upnp_row = (
             ((upnp.get("data") or [{}])[0] if isinstance(upnp, dict) else {}) or {}
         )
+        # 单路瞬时失败时沿用上一轮状态，避免三个开关闪成 unknown
+        previous = (self.data or {}).get("legacy") or {}
+
+        def _state(key: str, value: Any) -> Any:
+            return previous.get(key) if value is None else value
+
         legacy_state = {
-            "arp_filter": None
-            if isinstance(arp, Exception) or not arp
-            else _to_int(arp.get("arp_filter")) == 1,
-            "stream_control": None
-            if isinstance(stream, Exception) or not stream
-            else _to_int(stream.get("stream_ctl_mode")) == 1,
+            "arp_filter": _state(
+                "arp_filter",
+                None if isinstance(arp, Exception) or not arp
+                else _to_int(arp.get("arp_filter")) == 1,
+            ),
+            "stream_control": _state(
+                "stream_control",
+                None if isinstance(stream, Exception) or not stream
+                else _to_int(stream.get("stream_ctl_mode")) == 1,
+            ),
             # IkuaiLegacySwitch 以 _key="upnp" 读取，键名保持一致
-            "upnp": None
-            if isinstance(upnp, Exception) or not upnp
-            else str(upnp_row.get("enabled", "")).lower() == "yes",
+            "upnp": _state(
+                "upnp",
+                None if isinstance(upnp, Exception) or not upnp
+                else str(upnp_row.get("enabled", "")).lower() == "yes",
+            ),
         }
         return legacy_state
 
