@@ -238,9 +238,6 @@
           },
           "ranking": {
             "name": "Top 10 by traffic"
-          },
-          "TOP20排行": {
-            "name": "Top 20 by traffic"
           }
         }
       },
@@ -474,78 +471,7 @@
         "name": "{iface} uptime"
       },
       "overview": {
-        "name": "Health score",
-        "state_attributes": {
-          "数据来源": {
-            "name": "Data source"
-          },
-          "最后体检时间": {
-            "name": "Last health check"
-          },
-          "异常项数": {
-            "name": "Abnormal items"
-          },
-          "体检明细": {
-            "name": "Health check details"
-          },
-          "体检摘要": {
-            "name": "Health check summary"
-          },
-          "固件": {
-            "name": "Firmware"
-          },
-          "固件构建日期": {
-            "name": "Firmware build date"
-          },
-          "架构": {
-            "name": "Architecture"
-          },
-          "企业版": {
-            "name": "Enterprise edition"
-          },
-          "主机名": {
-            "name": "Hostname"
-          },
-          "运行时长_秒": {
-            "name": "Uptime (s)"
-          },
-          "CPU 使用率": {
-            "name": "CPU usage"
-          },
-          "内存": {
-            "name": "Memory (MB)"
-          },
-          "日志分区": {
-            "name": "Log partition"
-          },
-          "WAN IP": {
-            "name": "WAN IP"
-          },
-          "连接数": {
-            "name": "Connections"
-          },
-          "在线终端明细": {
-            "name": "Online clients"
-          },
-          "无线": {
-            "name": "Wireless"
-          },
-          "DHCP 静态绑定数": {
-            "name": "DHCP static bindings"
-          },
-          "今日流量_MB": {
-            "name": "Traffic today (MB)"
-          },
-          "流量排行第一": {
-            "name": "Top client by traffic"
-          },
-          "最新备份": {
-            "name": "Latest backup"
-          },
-          "接口": {
-            "name": "Interfaces"
-          }
-        }
+        "name": "Health score"
       },
       "global_connections": {
         "name": "Global connections"
@@ -595,9 +521,6 @@
         "state_attributes": {
           "top_apps": {
             "name": "Top 10 apps by traffic"
-          },
-          "分类分布": {
-            "name": "By category"
           }
         }
       },
@@ -631,59 +554,10 @@
         "name": "Wireless terminals"
       },
       "wlan_health": {
-        "name": "WLAN health overview",
-        "state_attributes": {
-          "AP总数": {
-            "name": "Total APs"
-          },
-          "AP在线": {
-            "name": "APs online"
-          },
-          "AP离线": {
-            "name": "APs offline"
-          },
-          "在线终端": {
-            "name": "Online clients"
-          },
-          "5G终端": {
-            "name": "5 GHz clients"
-          },
-          "健康良好": {
-            "name": "Good health"
-          },
-          "健康一般": {
-            "name": "Fair health"
-          },
-          "健康较差": {
-            "name": "Poor health"
-          },
-          "高干扰AP": {
-            "name": "High-interference APs"
-          },
-          "高负载AP": {
-            "name": "High-load APs"
-          }
-        }
+        "name": "WLAN health overview"
       },
       "wan_quality": {
-        "name": "{iface} link quality",
-        "state_attributes": {
-          "时延_毫秒": {
-            "name": "Latency (ms)"
-          },
-          "抖动_毫秒": {
-            "name": "Jitter (ms)"
-          },
-          "丢包率_%": {
-            "name": "Packet loss (%)"
-          },
-          "最后采样时间": {
-            "name": "Last sample time"
-          },
-          "最近样本数": {
-            "name": "Recent samples"
-          }
-        }
+        "name": "{iface} link quality"
       },
       "hardware_info": {
         "name": "Hardware info",
@@ -980,8 +854,7 @@
             "name": "Rule ID"
           }
         }
-      },
-      "legacy_switch": {}
+      }
     },
     "select": {
       "acl_mode": {
@@ -1065,10 +938,7 @@
             "name": "Client name"
           },
           "client_type": {
-            "name": "Client type",
-            "state": {
-              "Unknown": "Unknown"
-            }
+            "name": "Client type"
           },
           "vendor": {
             "name": "Vendor"
@@ -1202,10 +1072,7 @@
             "name": "Total download (MB)"
           },
           "client_type": {
-            "name": "Client type",
-            "state": {
-              "Unknown": "Unknown"
-            }
+            "name": "Client type"
           },
           "ssid": {
             "name": "SSID"
