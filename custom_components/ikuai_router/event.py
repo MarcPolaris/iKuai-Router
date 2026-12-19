@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from .coordinator import IkuaiCoordinator
+from .coordinator import IkuaiCoordinator, normalize_mac
 from .entity import IkuaiEntity, device_for_key
 
 EVENT_KINDS: Final = (
@@ -98,6 +98,14 @@ class IkuaiEvent(IkuaiEntity, EventEntity):
             raw = "|".join(str(item.get(k)) for k in ("type", "title", "detail", "content", "mac"))
         return f"{self.entity_description.data_key}_{raw}"
 
+    def _presence_name(self, item: dict[str, Any]) -> str | None:
+        """日志行自带的名字优先；没有（终端没备注）就取协调器里的终端名（在线名单 / 终端记忆）。"""
+        raw = item.get("termname") or item.get("client_model")
+        if raw:
+            return str(raw)
+        mac = normalize_mac(item.get("mac") or "")
+        return self.coordinator.known_client_names.get(mac) if mac else None
+
     def _fire(self, item: dict[str, Any]) -> None:
         kind = self.entity_description.data_key
         if kind == "presence":
@@ -116,7 +124,7 @@ class IkuaiEvent(IkuaiEntity, EventEntity):
                 {
                     "mac": item.get("mac"),
                     "ip": item.get("ip_addr"),
-                    "name": item.get("termname") or item.get("client_model"),
+                    "name": self._presence_name(item),
                     "client_type": item.get("client_type"),
                     "vendor": item.get("client_vendor"),
                     "online_time": item.get("online_time"),

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any, Final
 
 from homeassistant.components.binary_sensor import (
@@ -14,6 +15,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.util import dt as dt_util
 
 from .const import (
     CONF_CPU_THRESHOLD,
@@ -147,6 +149,15 @@ class IkuaiAlertSensor(IkuaiEntity, BinarySensorEntity):
         return self.entity_description.attr_fn(self.coordinator.data)
 
 
+def _format_connect_since(value: Any) -> Any:
+    """WAN 连接建立时间：路由器给的是秒级时间戳字符串，转成本地时间；解析不了（如 "--"）原样返回。"""
+    try:
+        stamp = datetime.fromtimestamp(int(str(value)), dt_util.DEFAULT_TIME_ZONE)
+    except (TypeError, ValueError, OSError, OverflowError):
+        return value
+    return stamp.strftime("%Y-%m-%d %H:%M:%S")
+
+
 class IkuaiWanConnectivitySensor(IkuaiEntity, BinarySensorEntity):
     """每条 WAN 线路的连通性。"""
 
@@ -177,7 +188,7 @@ class IkuaiWanConnectivitySensor(IkuaiEntity, BinarySensorEntity):
             "protocol": iface.get("protocol"),
             "auto_switch": iface.get("auto_switch"),
             "message": iface.get("errmsg"),
-            "uptime_since": iface.get("connect_since"),
+            "uptime_since": _format_connect_since(iface.get("connect_since")),
         }
 
 
