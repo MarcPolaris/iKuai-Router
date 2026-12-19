@@ -60,6 +60,8 @@ class IkuaiTracker(IkuaiEntity, ScannerEntity):
     """
 
     _attr_has_entity_name = False
+    # 名字是终端名（动态），不能走翻译；translation_key 只用来让属性名走翻译文件
+    _attr_translation_key = "tracked_client"
     _attr_source_type = SourceType.ROUTER
     _attr_entity_registry_enabled_default = True
 

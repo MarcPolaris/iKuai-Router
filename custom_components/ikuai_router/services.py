@@ -121,15 +121,32 @@ async def async_setup_services(hass: HomeAssistant) -> None:
 
     async def get_offline_history(call: ServiceCall) -> ServiceResponse:
         coordinator = _coordinator(hass, call.data.get("device_id"))
-        res = await coordinator.api.get_offline_clients(call.data.get("limit", 20))
-        history = []
+        limit = max(int(call.data.get("limit") or 20), 1)
+        # 经典接口的终端日志里，在线终端的记录排在最前（它们的 logout_time 每分钟刷新成
+        # 当前时间），所以要多取一些再滤掉在线终端，否则默认 20 条全是正在上网的设备
+        res = await coordinator.api.get_offline_clients(limit * 5 + 60)
+        online = (coordinator.data or {}).get("clients_online", {})
+        online = online if isinstance(online, dict) else {}
+        # 同一台终端的多次历史会话只留最近的一条（logout_time 最大）
+        latest: dict[str, tuple[float, dict[str, Any]]] = {}
         for item in res.get("offline_data", []):
             if not isinstance(item, dict):
                 continue
+            mac = normalize_mac(item.get("mac"))
+            if not mac or mac in online:
+                continue
+            try:
+                logout_at = float(item.get("logout_time") or 0)
+            except (TypeError, ValueError):
+                logout_at = 0.0
+            if mac not in latest or logout_at >= latest[mac][0]:
+                latest[mac] = (logout_at, item)
+        history = []
+        for mac, (_, item) in sorted(latest.items(), key=lambda kv: kv[1][0], reverse=True)[:limit]:
             history.append(
                 {
-                    "name": item.get("termname") or item.get("client_model") or item.get("mac"),
-                    "mac": normalize_mac(item.get("mac")),
+                    "name": item.get("termname") or item.get("client_model") or mac,
+                    "mac": mac,
                     "ip": item.get("ip_addr"),
                     "logout_time": item.get("logout_time"),
                     "total_mb": round(

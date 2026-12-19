@@ -322,17 +322,30 @@ def _log_stats_value(data: dict[str, Any]) -> Any:
     return len(rows) if dig(data, "extras", "syslog") is not None else None
 
 
+def _format_log_time(value: Any) -> str | None:
+    """日志时间：路由器给的是秒级时间戳，转成本地时间字符串；本来就不是时间戳的原样返回。"""
+    try:
+        return datetime.fromtimestamp(
+            int(value), dt_util.DEFAULT_TIME_ZONE
+        ).strftime("%Y-%m-%d %H:%M:%S")
+    except (TypeError, ValueError, OSError, OverflowError):
+        return str(value).strip() if value else None
+
+
 def _log_stats_attrs(data: dict[str, Any]) -> dict[str, Any]:
     attrs: dict[str, Any] = {}
     for name, label in (("syslog", "system_log"), ("dial_log", "dial_log"), ("terminal_log", "terminal_log")):
         rows = _extra_rows(data, name)
-        if rows:
-            attrs[f"{label}_total"] = len(rows)
-            last = rows[-1]
-            attrs[f"{label}_last"] = compact({
-                "content": last.get("content") or last.get("termname"),
-                "time": last.get("timestamp") or last.get("date_time"),
-            })
+        if not rows:
+            continue
+        attrs[f"{label}_total"] = len(rows)
+        last = rows[-1]
+        content = str(last.get("content") or last.get("termname") or "").strip()
+        # 之前是 {"content": …, "time": 秒级时间戳} 字典，详情页里显示成一串原始数字；
+        # 现在合成一行可读文字：本地时间 + 内容
+        text = " ".join(part for part in (_format_log_time(last.get("timestamp") or last.get("date_time")), content) if part)
+        if text:
+            attrs[f"{label}_last"] = text
     return attrs
 
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -11,6 +11,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
 
 from .api import IkuaiApi, IkuaiAuthError, IkuaiError
 from .legacy import IkuaiLegacyAuthError
@@ -79,6 +80,15 @@ def _keep_previous(previous: dict[str, Any], key: str, value: Any) -> Any:
     if isinstance(value, dict) and value:
         return value
     return previous.get(key) or {}
+
+
+def _online_seconds(since: Any, now: datetime) -> int | None:
+    """上线时间（路由器给的是本地时间字符串）到现在经过的秒数；解析不了返回 None。"""
+    try:
+        started = datetime.strptime(str(since), "%Y-%m-%d %H:%M:%S")
+    except (TypeError, ValueError):
+        return None
+    return max(int((now.replace(tzinfo=None) - started).total_seconds()), 0)
 
 
 def normalize_mac(mac: str | None) -> str:
@@ -446,6 +456,7 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         data["syscheck"] = system.get("syscheck") or {}
 
         online_map = self._parse_clients(clients_res)
+        self._add_offline_events(data, online_map)
         data["clients_online"] = online_map
         data["clients"] = self._apply_tracker_grace(online_map)
         await self._async_save_memory()
@@ -755,6 +766,37 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "username": item.get("username"),
             }
         return online
+
+    def _add_offline_events(self, data: dict[str, Any], online_map: dict[str, Any]) -> None:
+        """把本轮从在线名单里消失的终端补成下线事件。
+
+        经典接口的终端日志只在上线时新增记录（logout_time 对在线终端也会每分钟刷新），
+        下线没有记录可查，只能拿上一轮的在线名单做对比。令牌档的日志自带下线记录，不走这里。
+        """
+        if self.legacy is None:
+            return
+        previous = (self.data or {}).get("clients_online", {}) if isinstance(self.data, dict) else {}
+        if not previous or not online_map:
+            # 没有上一轮名单，或本轮名单为空（多半是接口没返回完整数据）：不下结论
+            return
+        now = dt_util.now()
+        for mac, client in previous.items():
+            if mac in online_map or not isinstance(client, dict):
+                continue
+            data["events"]["presence"].append(
+                {
+                    # id 只用于事件实体去重，同一条终端再次下线时必须是新的 id
+                    "id": f"offline-{mac}-{int(now.timestamp())}",
+                    "offline": True,
+                    "mac": mac,
+                    "ip_addr": client.get("ip"),
+                    "termname": client.get("name"),
+                    "client_type": client.get("client_type"),
+                    "client_vendor": client.get("vendor"),
+                    "online_time": _online_seconds(client.get("online_since"), now),
+                    "date_time": now.strftime("%Y-%m-%d %H:%M:%S"),
+                }
+            )
 
     def _trackers(self) -> dict[str, Any]:
         trackers = self.entry.options.get(CONF_TRACKERS) or self.entry.data.get(CONF_TRACKERS) or {}

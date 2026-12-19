@@ -225,6 +225,8 @@ class IkuaiClientOnlineSensor(IkuaiEntity, BinarySensorEntity):
 
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
     _attr_has_entity_name = False
+    # 名字是「终端名 在线」（动态），translation_key 只用来让属性名走翻译文件
+    _attr_translation_key = "client_online"
 
     def __init__(self, coordinator: IkuaiCoordinator, mac: str) -> None:
         super().__init__(coordinator, clients_device(coordinator), f"client_online_{mac}")

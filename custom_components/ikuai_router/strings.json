@@ -12,34 +12,34 @@
           "verify_ssl": "Verify SSL certificate (disable for self-signed)"
         }
       },
-    "reauth_confirm": {
-      "title": "Update credentials",
-      "description": "The stored credentials no longer work. Password mode: re-enter the admin username and password. Token mode: enter a new OpenAPI token.",
-      "data": {
-        "legacy_username": "Admin username",
-        "legacy_password": "Admin password",
-        "token": "OpenAPI token"
+      "reauth_confirm": {
+        "title": "Update credentials",
+        "description": "The stored credentials no longer work. Password mode: re-enter the admin username and password. Token mode: enter a new OpenAPI token.",
+        "data": {
+          "legacy_username": "Admin username",
+          "legacy_password": "Admin password",
+          "token": "OpenAPI token"
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigure",
+        "description": "Update the router address or credentials; entities and history carry over automatically.",
+        "data": {
+          "host": "Router address",
+          "legacy_username": "Admin username",
+          "legacy_password": "Admin password",
+          "token": "OpenAPI token (optional)",
+          "verify_ssl": "Verify SSL certificate"
+        },
+        "data_description": {
+          "host": "IP or hostname only, no http:// needed; change this when the router IP changes",
+          "legacy_username": "Same as the router web login; recommended for full read/write access",
+          "legacy_password": "Password for the admin account; fill this or the token below (at least one)",
+          "token": "For read-only access. Get one at: router web UI → System settings → iKuai Cloud/API → Create token",
+          "verify_ssl": "Leave off for routers with self-signed certificates"
+        }
       }
     },
-    "reconfigure": {
-      "title": "Reconfigure",
-      "description": "Update the router address or credentials; entities and history carry over automatically.",
-      "data": {
-        "host": "Router address",
-        "legacy_username": "Admin username",
-        "legacy_password": "Admin password",
-        "token": "OpenAPI token (optional)",
-        "verify_ssl": "Verify SSL certificate"
-      },
-      "data_description": {
-        "host": "IP or hostname only, no http:// needed; change this when the router IP changes",
-        "legacy_username": "Same as the router web login; recommended for full read/write access",
-        "legacy_password": "Password for the admin account; fill this or the token below (at least one)",
-        "token": "For read-only access. Get one at: router web UI → System settings → iKuai Cloud/API → Create token",
-        "verify_ssl": "Leave off for routers with self-signed certificates"
-      }
-    }
-  },
     "error": {
       "invalid_auth": "Invalid credentials (wrong password or disabled token)",
       "cannot_connect": "Cannot reach the router, check the address and network",
@@ -52,9 +52,9 @@
     },
     "abort": {
       "already_configured": "This router is already configured",
-    "reauth_successful": "Token updated",
-    "reconfigure_successful": "Router connection updated; entities and history are preserved"
-  }
+      "reauth_successful": "Token updated",
+      "reconfigure_successful": "Router connection updated; entities and history are preserved"
+    }
   },
   "options": {
     "step": {
@@ -93,10 +93,38 @@
   "entity": {
     "sensor": {
       "cpu_load": {
-        "name": "CPU usage"
+        "name": "CPU usage",
+        "state_attributes": {
+          "cores": {
+            "name": "CPU cores"
+          },
+          "per_core": {
+            "name": "Per-core usage"
+          },
+          "freq": {
+            "name": "Frequency (MHz)"
+          }
+        }
       },
       "memory_usage": {
-        "name": "Memory usage"
+        "name": "Memory usage",
+        "state_attributes": {
+          "total": {
+            "name": "Total memory (MB)"
+          },
+          "available": {
+            "name": "Available memory (MB)"
+          },
+          "free": {
+            "name": "Free memory (MB)"
+          },
+          "cached": {
+            "name": "Cached (MB)"
+          },
+          "buffers": {
+            "name": "Buffers (MB)"
+          }
+        }
       },
       "uptime": {
         "name": "Uptime"
@@ -105,16 +133,54 @@
         "name": "CPU temperature"
       },
       "online_users": {
-        "name": "Online clients"
+        "name": "Online clients",
+        "state_attributes": {
+          "wired": {
+            "name": "Wired clients"
+          },
+          "wireless": {
+            "name": "Wireless clients"
+          },
+          "24g": {
+            "name": "2.4 GHz clients"
+          },
+          "5g": {
+            "name": "5 GHz clients"
+          }
+        }
       },
       "connection_count": {
-        "name": "Connections"
+        "name": "Connections",
+        "state_attributes": {
+          "tcp": {
+            "name": "TCP connections"
+          },
+          "udp": {
+            "name": "UDP connections"
+          },
+          "icmp": {
+            "name": "ICMP connections"
+          },
+          "ipv6": {
+            "name": "IPv6 connections"
+          }
+        }
       },
       "upload_speed": {
-        "name": "Upload speed"
+        "name": "Upload speed",
+        "state_attributes": {
+          "ipv6_upload_speed_mb": {
+            "name": "IPv6 upload speed (MB/s)"
+          }
+        }
       },
       "download_speed": {
-        "name": "Download speed"
+        "name": "Download speed",
+        "state_attributes": {
+          "ipv6_download_speed_mb": {
+            "name": "IPv6 download speed (MB/s)"
+          }
+        }
       },
       "total_upload": {
         "name": "Total upload"
@@ -123,31 +189,196 @@
         "name": "Total download"
       },
       "wan_ip": {
-        "name": "WAN IP"
+        "name": "WAN IP",
+        "state_attributes": {
+          "all_wan_ips": {
+            "name": "All WAN IP addresses"
+          },
+          "wan_online": {
+            "name": "WAN lines online"
+          }
+        }
       },
       "ap_online": {
-        "name": "Access points online"
+        "name": "Access points online",
+        "state_attributes": {
+          "ap_total": {
+            "name": "Total APs"
+          },
+          "ap_offline": {
+            "name": "APs offline"
+          },
+          "clients_24g": {
+            "name": "2.4 GHz clients"
+          },
+          "clients_5g": {
+            "name": "5 GHz clients"
+          },
+          "clients_active": {
+            "name": "Active clients"
+          }
+        }
       },
       "dhcp_static": {
-        "name": "Static bindings"
+        "name": "Static bindings",
+        "state_attributes": {
+          "bindings": {
+            "name": "Static bindings"
+          }
+        }
       },
       "traffic_today": {
-        "name": "Traffic today"
+        "name": "Traffic today",
+        "state_attributes": {
+          "clients": {
+            "name": "Clients"
+          },
+          "top_talker": {
+            "name": "Top client by traffic"
+          },
+          "ranking": {
+            "name": "Top 10 by traffic"
+          },
+          "TOP20排行": {
+            "name": "Top 20 by traffic"
+          }
+        }
       },
       "firmware_version": {
-        "name": "Firmware version"
+        "name": "Firmware version",
+        "state_attributes": {
+          "modelname": {
+            "name": "Model name"
+          },
+          "verstring": {
+            "name": "Version string"
+          },
+          "version": {
+            "name": "Version"
+          },
+          "build_date": {
+            "name": "Build date"
+          },
+          "arch": {
+            "name": "Architecture"
+          },
+          "sysbit": {
+            "name": "System bits"
+          },
+          "verflags": {
+            "name": "Version flags"
+          },
+          "is_enterprise": {
+            "name": "Enterprise edition"
+          },
+          "support_i18n": {
+            "name": "Multi-language support"
+          },
+          "support_dingtalk": {
+            "name": "DingTalk support"
+          },
+          "support_lcd": {
+            "name": "LCD support"
+          },
+          "bootguide": {
+            "name": "Boot device"
+          },
+          "sn": {
+            "name": "Serial number"
+          }
+        }
       },
       "upgrade_status": {
-        "name": "Firmware status"
+        "name": "Firmware status",
+        "state_attributes": {
+          "current_version": {
+            "name": "Current version"
+          },
+          "latest_version": {
+            "name": "Latest version"
+          },
+          "version_type": {
+            "name": "Version type",
+            "state": {
+              "alpha": "Alpha",
+              "beta": "Beta",
+              "rc": "RC",
+              "stable": "Stable"
+            }
+          },
+          "build_date": {
+            "name": "Build date"
+          },
+          "update_content": {
+            "name": "Release notes"
+          },
+          "libproto_ver": {
+            "name": "Protocol library version"
+          },
+          "libaudit_ver": {
+            "name": "Audit library version"
+          },
+          "libdomain_ver": {
+            "name": "Domain library version"
+          },
+          "new_libproto_ver": {
+            "name": "New protocol library version"
+          },
+          "new_libaudit_ver": {
+            "name": "New audit library version"
+          },
+          "new_libdomain_ver": {
+            "name": "New domain library version"
+          },
+          "upgrade_status": {
+            "name": "Upgrade status code"
+          },
+          "upgrade_message": {
+            "name": "Upgrade message"
+          }
+        }
       },
       "latest_backup": {
-        "name": "Latest backup"
+        "name": "Latest backup",
+        "state_attributes": {
+          "version": {
+            "name": "Firmware version"
+          },
+          "size": {
+            "name": "File size (bytes)"
+          },
+          "timestamp": {
+            "name": "Backup time"
+          },
+          "count": {
+            "name": "Backup files"
+          }
+        }
       },
       "iface_upload": {
-        "name": "{iface} upload speed"
+        "name": "{iface} upload speed",
+        "state_attributes": {
+          "ip": {
+            "name": "IP address"
+          },
+          "protocol": {
+            "name": "Protocol"
+          },
+          "connected": {
+            "name": "Connected"
+          },
+          "dropped_up": {
+            "name": "Dropped (upload)"
+          }
+        }
       },
       "iface_download": {
-        "name": "{iface} download speed"
+        "name": "{iface} download speed",
+        "state_attributes": {
+          "dropped_down": {
+            "name": "Dropped (download)"
+          }
+        }
       },
       "iface_total_up": {
         "name": "{iface} total upload"
@@ -174,15 +405,68 @@
         "name": "Disk used"
       },
       "disk_usage": {
-        "name": "Disk usage"
+        "name": "Disk usage",
+        "state_attributes": {
+          "partitions": {
+            "name": "Partitions"
+          },
+          "system_disk": {
+            "name": "System disk"
+          }
+        }
       },
       "client_download": {
-        "name": "Download rate"
+        "name": "Download rate",
+        "state_attributes": {
+          "mac": {
+            "name": "MAC"
+          },
+          "ip": {
+            "name": "IP address"
+          },
+          "vendor": {
+            "name": "Vendor"
+          },
+          "interface": {
+            "name": "Interface"
+          },
+          "online_since": {
+            "name": "Online since"
+          },
+          "total_up_mb": {
+            "name": "Total upload (MB)"
+          },
+          "total_down_mb": {
+            "name": "Total download (MB)"
+          }
+        }
       },
       "client_upload": {
-        "name": "Upload rate"
+        "name": "Upload rate",
+        "state_attributes": {
+          "mac": {
+            "name": "MAC"
+          },
+          "ip": {
+            "name": "IP address"
+          },
+          "vendor": {
+            "name": "Vendor"
+          },
+          "interface": {
+            "name": "Interface"
+          },
+          "online_since": {
+            "name": "Online since"
+          },
+          "total_up_mb": {
+            "name": "Total upload (MB)"
+          },
+          "total_down_mb": {
+            "name": "Total download (MB)"
+          }
+        }
       },
-      "state_attributes": {},
       "iface_ip": {
         "name": "{iface} IPv4 address"
       },
@@ -190,7 +474,78 @@
         "name": "{iface} uptime"
       },
       "overview": {
-        "name": "Health score"
+        "name": "Health score",
+        "state_attributes": {
+          "数据来源": {
+            "name": "Data source"
+          },
+          "最后体检时间": {
+            "name": "Last health check"
+          },
+          "异常项数": {
+            "name": "Abnormal items"
+          },
+          "体检明细": {
+            "name": "Health check details"
+          },
+          "体检摘要": {
+            "name": "Health check summary"
+          },
+          "固件": {
+            "name": "Firmware"
+          },
+          "固件构建日期": {
+            "name": "Firmware build date"
+          },
+          "架构": {
+            "name": "Architecture"
+          },
+          "企业版": {
+            "name": "Enterprise edition"
+          },
+          "主机名": {
+            "name": "Hostname"
+          },
+          "运行时长_秒": {
+            "name": "Uptime (s)"
+          },
+          "CPU 使用率": {
+            "name": "CPU usage"
+          },
+          "内存": {
+            "name": "Memory (MB)"
+          },
+          "日志分区": {
+            "name": "Log partition"
+          },
+          "WAN IP": {
+            "name": "WAN IP"
+          },
+          "连接数": {
+            "name": "Connections"
+          },
+          "在线终端明细": {
+            "name": "Online clients"
+          },
+          "无线": {
+            "name": "Wireless"
+          },
+          "DHCP 静态绑定数": {
+            "name": "DHCP static bindings"
+          },
+          "今日流量_MB": {
+            "name": "Traffic today (MB)"
+          },
+          "流量排行第一": {
+            "name": "Top client by traffic"
+          },
+          "最新备份": {
+            "name": "Latest backup"
+          },
+          "接口": {
+            "name": "Interfaces"
+          }
+        }
       },
       "global_connections": {
         "name": "Global connections"
@@ -208,16 +563,57 @@
         "name": "Global total upload"
       },
       "warnings": {
-        "name": "Warnings"
+        "name": "Warnings",
+        "state_attributes": {
+          "total": {
+            "name": "Total warnings"
+          },
+          "levels": {
+            "name": "By level"
+          },
+          "bind_status": {
+            "name": "Binding status"
+          }
+        }
       },
       "speedtest_download": {
-        "name": "Speedtest download"
+        "name": "Speedtest download",
+        "state_attributes": {
+          "status": {
+            "name": "Task status"
+          },
+          "interfaces": {
+            "name": "Lines under test"
+          },
+          "per_wan": {
+            "name": "Results by line"
+          }
+        }
       },
       "app_flow_top": {
-        "name": "Top app by traffic"
+        "name": "Top app by traffic",
+        "state_attributes": {
+          "top_apps": {
+            "name": "Top 10 apps by traffic"
+          },
+          "分类分布": {
+            "name": "By category"
+          }
+        }
       },
       "terminal_types": {
-        "name": "Terminal types"
+        "name": "Terminal types",
+        "state_attributes": {
+          "terminal_total": {
+            "name": "Total clients"
+          },
+          "by_type": {
+            "name": "By type"
+          },
+          "today_total_bytes": {
+            "name": "Traffic today (bytes)"
+          }
+        }
       },
       "dhcp6_leases": {
         "name": "IPv6 leases"
@@ -235,19 +631,108 @@
         "name": "Wireless terminals"
       },
       "wlan_health": {
-        "name": "WLAN health overview"
+        "name": "WLAN health overview",
+        "state_attributes": {
+          "AP总数": {
+            "name": "Total APs"
+          },
+          "AP在线": {
+            "name": "APs online"
+          },
+          "AP离线": {
+            "name": "APs offline"
+          },
+          "在线终端": {
+            "name": "Online clients"
+          },
+          "5G终端": {
+            "name": "5 GHz clients"
+          },
+          "健康良好": {
+            "name": "Good health"
+          },
+          "健康一般": {
+            "name": "Fair health"
+          },
+          "健康较差": {
+            "name": "Poor health"
+          },
+          "高干扰AP": {
+            "name": "High-interference APs"
+          },
+          "高负载AP": {
+            "name": "High-load APs"
+          }
+        }
       },
       "wan_quality": {
-        "name": "{iface} link quality"
+        "name": "{iface} link quality",
+        "state_attributes": {
+          "时延_毫秒": {
+            "name": "Latency (ms)"
+          },
+          "抖动_毫秒": {
+            "name": "Jitter (ms)"
+          },
+          "丢包率_%": {
+            "name": "Packet loss (%)"
+          },
+          "最后采样时间": {
+            "name": "Last sample time"
+          },
+          "最近样本数": {
+            "name": "Recent samples"
+          }
+        }
       },
       "hardware_info": {
-        "name": "Hardware info"
+        "name": "Hardware info",
+        "state_attributes": {
+          "cpu_bits": {
+            "name": "CPU architecture bits"
+          },
+          "cpu_mhz": {
+            "name": "CPU frequency"
+          },
+          "cpu_cache": {
+            "name": "CPU cache"
+          },
+          "cpu_cores": {
+            "name": "CPU cores"
+          },
+          "cpu_threads": {
+            "name": "CPU threads"
+          },
+          "mainboard": {
+            "name": "Mainboard"
+          },
+          "memory_mb": {
+            "name": "Memory (MB)"
+          },
+          "hdd": {
+            "name": "Disk"
+          },
+          "pci_devices": {
+            "name": "PCI devices"
+          }
+        }
       },
       "vrrp_status": {
         "name": "VRRP status"
       },
       "dhcp_overview": {
-        "name": "DHCP service"
+        "name": "DHCP service",
+        "state_attributes": {
+          "servers": {
+            "name": "DHCP servers"
+          },
+          "lease_total": {
+            "name": "Leases"
+          },
+          "leases": {
+            "name": "Lease details"
+          }
+        }
       },
       "static_route_count": {
         "name": "Static routes"
@@ -259,13 +744,38 @@
         "name": "UPnP mappings"
       },
       "dnat_count": {
-        "name": "Port mappings"
+        "name": "Port mappings",
+        "state_attributes": {
+          "rules": {
+            "name": "Rules"
+          }
+        }
       },
       "rule_stats": {
         "name": "Rule stats"
       },
       "log_stats": {
-        "name": "Log stats"
+        "name": "Log stats",
+        "state_attributes": {
+          "system_log_total": {
+            "name": "System log entries"
+          },
+          "system_log_last": {
+            "name": "Latest system log"
+          },
+          "dial_log_total": {
+            "name": "Dial-up log entries"
+          },
+          "dial_log_last": {
+            "name": "Latest dial-up log"
+          },
+          "terminal_log_total": {
+            "name": "Terminal log entries"
+          },
+          "terminal_log_last": {
+            "name": "Latest terminal log"
+          }
+        }
       },
       "cflow_today": {
         "name": "Today's connections"
@@ -279,31 +789,199 @@
     },
     "binary_sensor": {
       "cpu_high": {
-        "name": "High CPU load"
+        "name": "High CPU load",
+        "state_attributes": {
+          "cpu_load": {
+            "name": "CPU usage"
+          }
+        }
       },
       "memory_high": {
-        "name": "High memory usage"
+        "name": "High memory usage",
+        "state_attributes": {
+          "total": {
+            "name": "Total memory (MB)"
+          },
+          "available": {
+            "name": "Available memory (MB)"
+          },
+          "free": {
+            "name": "Free memory (MB)"
+          },
+          "cached": {
+            "name": "Cached (MB)"
+          },
+          "buffers": {
+            "name": "Buffers (MB)"
+          }
+        }
       },
       "log_disk_low": {
-        "name": "Low log storage"
+        "name": "Low log storage",
+        "state_attributes": {
+          "partition": {
+            "name": "Partition"
+          },
+          "total": {
+            "name": "Total size"
+          },
+          "used": {
+            "name": "Used"
+          },
+          "available": {
+            "name": "Available"
+          },
+          "use_percent": {
+            "name": "Usage (%)"
+          }
+        }
       },
       "wan_connectivity": {
-        "name": "{iface} connectivity"
+        "name": "{iface} connectivity",
+        "state_attributes": {
+          "ip": {
+            "name": "IP address"
+          },
+          "gateway": {
+            "name": "Gateway"
+          },
+          "protocol": {
+            "name": "Protocol"
+          },
+          "auto_switch": {
+            "name": "Auto switch"
+          },
+          "message": {
+            "name": "Line message"
+          },
+          "uptime_since": {
+            "name": "Connected since"
+          }
+        }
       },
       "port_link": {
-        "name": "{port} link"
+        "name": "{port} link",
+        "state_attributes": {
+          "interface": {
+            "name": "Interface"
+          },
+          "speed": {
+            "name": "Speed (Mbps)"
+          },
+          "duplex": {
+            "name": "Duplex mode"
+          },
+          "mac": {
+            "name": "MAC"
+          },
+          "model": {
+            "name": "Adapter model"
+          },
+          "driver": {
+            "name": "Driver"
+          }
+        }
       },
       "firewall_status": {
-        "name": "Firewall"
+        "name": "Firewall",
+        "state_attributes": {
+          "raw": {
+            "name": "Raw value"
+          }
+        }
+      },
+      "client_online": {
+        "state_attributes": {
+          "mac": {
+            "name": "MAC"
+          },
+          "ip": {
+            "name": "IP address"
+          },
+          "vendor": {
+            "name": "Vendor"
+          },
+          "interface": {
+            "name": "Interface"
+          },
+          "online_since": {
+            "name": "Online since"
+          },
+          "total_up_mb": {
+            "name": "Total upload (MB)"
+          },
+          "total_down_mb": {
+            "name": "Total download (MB)"
+          },
+          "buffered": {
+            "name": "Buffered"
+          }
+        }
       }
     },
     "switch": {
       "mac_rule": {
-        "name": "MAC rule"
+        "name": "MAC rule",
+        "state_attributes": {
+          "mac": {
+            "name": "MAC"
+          },
+          "terminal": {
+            "name": "Terminal"
+          },
+          "comment": {
+            "name": "Comment"
+          },
+          "schedule": {
+            "name": "Schedule"
+          },
+          "expires": {
+            "name": "Expires"
+          },
+          "rule_id": {
+            "name": "Rule ID"
+          },
+          "mode": {
+            "name": "Mode",
+            "state": {
+              "blacklist": "Blacklist",
+              "whitelist": "Whitelist"
+            }
+          }
+        }
       },
       "dnat_rule": {
-        "name": "Port mapping {rule_id}"
-      }
+        "name": "Port mapping {rule_id}",
+        "state_attributes": {
+          "comment": {
+            "name": "Comment"
+          },
+          "protocol": {
+            "name": "Protocol",
+            "state": {
+              "tcp": "TCP",
+              "udp": "UDP",
+              "icmp": "ICMP"
+            }
+          },
+          "external_port": {
+            "name": "External port"
+          },
+          "internal": {
+            "name": "Internal address"
+          },
+          "interface": {
+            "name": "WAN interface",
+            "state": {
+              "all": "All lines"
+            }
+          },
+          "rule_id": {
+            "name": "Rule ID"
+          }
+        }
+      },
+      "legacy_switch": {}
     },
     "select": {
       "acl_mode": {
@@ -315,7 +993,18 @@
         "name": "Reboot router"
       },
       "reconnect_wan": {
-        "name": "Reconnect {wan}"
+        "name": "Reconnect {wan}",
+        "state_attributes": {
+          "interface": {
+            "name": "Interface"
+          },
+          "ip": {
+            "name": "IP address"
+          },
+          "connected": {
+            "name": "Connected"
+          }
+        }
       },
       "check_upgrade": {
         "name": "Check for updates"
@@ -327,10 +1016,33 @@
         "name": "Start firmware upgrade"
       },
       "mac_block": {
-        "name": "Block MACs from input"
+        "name": "Block MACs from input",
+        "state_attributes": {
+          "input_macs": {
+            "name": "MACs in the input"
+          },
+          "blocked_by_ha": {
+            "name": "MACs blocked by Home Assistant"
+          }
+        }
       },
       "mac_unblock": {
-        "name": "Delete MACs from input"
+        "name": "Delete MACs from input",
+        "state_attributes": {
+          "input_macs": {
+            "name": "MACs in the input"
+          },
+          "blocked_by_ha": {
+            "name": "MACs blocked by Home Assistant"
+          },
+          "mode": {
+            "name": "Mode",
+            "state": {
+              "blacklist": "Blacklist",
+              "whitelist": "Whitelist"
+            }
+          }
+        }
       },
       "speedtest": {
         "name": "Start speedtest"
@@ -341,29 +1053,179 @@
     },
     "event": {
       "terminal_presence": {
-        "name": "Client presence"
+        "name": "Client presence",
+        "state_attributes": {
+          "mac": {
+            "name": "MAC"
+          },
+          "ip": {
+            "name": "IP address"
+          },
+          "name": {
+            "name": "Client name"
+          },
+          "client_type": {
+            "name": "Client type",
+            "state": {
+              "Unknown": "Unknown"
+            }
+          },
+          "vendor": {
+            "name": "Vendor"
+          },
+          "online_time": {
+            "name": "Online time (s)"
+          },
+          "timestamp": {
+            "name": "Time"
+          }
+        }
       },
       "system_log": {
-        "name": "System log"
+        "name": "System log",
+        "state_attributes": {
+          "content": {
+            "name": "Content"
+          },
+          "level": {
+            "name": "Level"
+          },
+          "module": {
+            "name": "Module"
+          },
+          "timestamp": {
+            "name": "Time"
+          }
+        }
       },
       "ddns_log": {
-        "name": "DDNS log"
+        "name": "DDNS log",
+        "state_attributes": {
+          "domain": {
+            "name": "Domain"
+          },
+          "ip": {
+            "name": "IP address"
+          },
+          "result": {
+            "name": "Result"
+          },
+          "event": {
+            "name": "Event"
+          },
+          "timestamp": {
+            "name": "Time"
+          }
+        }
       },
       "wireless_log": {
-        "name": "Wireless log"
+        "name": "Wireless log",
+        "state_attributes": {
+          "mac": {
+            "name": "MAC"
+          },
+          "name": {
+            "name": "Client name"
+          },
+          "ssid": {
+            "name": "SSID"
+          },
+          "action": {
+            "name": "Action"
+          },
+          "signal": {
+            "name": "Signal (dBm)"
+          },
+          "reason": {
+            "name": "Reason"
+          }
+        }
       },
       "message_center": {
-        "name": "Message center"
+        "name": "Message center",
+        "state_attributes": {
+          "title": {
+            "name": "Title"
+          },
+          "detail": {
+            "name": "Details"
+          },
+          "type": {
+            "name": "Type"
+          },
+          "status": {
+            "name": "Status"
+          },
+          "received_at": {
+            "name": "Received at"
+          }
+        }
       }
     },
     "text": {
       "mac_input": {
-        "name": "MAC input"
+        "name": "MAC input",
+        "state_attributes": {
+          "macs": {
+            "name": "Parsed MACs"
+          }
+        }
       }
     },
     "update": {
       "firmware_update": {
         "name": "Firmware update"
+      }
+    },
+    "device_tracker": {
+      "tracked_client": {
+        "state_attributes": {
+          "mac": {
+            "name": "MAC"
+          },
+          "ip": {
+            "name": "IP address"
+          },
+          "vendor": {
+            "name": "Vendor"
+          },
+          "interface": {
+            "name": "Interface"
+          },
+          "online_since": {
+            "name": "Online since"
+          },
+          "total_up_mb": {
+            "name": "Total upload (MB)"
+          },
+          "total_down_mb": {
+            "name": "Total download (MB)"
+          },
+          "client_type": {
+            "name": "Client type",
+            "state": {
+              "Unknown": "Unknown"
+            }
+          },
+          "ssid": {
+            "name": "SSID"
+          },
+          "signal_dbm": {
+            "name": "Signal strength (dBm)"
+          },
+          "ap_mac": {
+            "name": "AP MAC"
+          },
+          "buffered": {
+            "name": "Buffered"
+          },
+          "configured": {
+            "name": "Tracked"
+          },
+          "in_zones": {
+            "name": "In zones"
+          }
+        }
       }
     }
   },
