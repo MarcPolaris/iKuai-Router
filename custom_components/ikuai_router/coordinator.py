@@ -112,10 +112,10 @@ def normalize_mac(mac: str | None) -> str:
 
 
 def clean_client_name(client: dict[str, Any]) -> str:
-    """尽量给终端一个好读的名字。"""
+    """尽量给终端一个好读的名字（型号 / 主机名带 %20 转义的一并还原）。"""
     for key in ("termname", "comment", "client_model", "hostname"):
-        name = (client.get(key) or "").strip()
-        if name and name != "--":
+        name = _pct_clean(client.get(key))
+        if name:
             return name
     mac = normalize_mac(client.get("mac"))
     return f"终端 {mac[-5:].replace(':', '').upper()}" if mac else OFFLINE_NAME_HINT
