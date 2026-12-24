@@ -27,6 +27,7 @@ from .api import IkuaiError, IkuaiPermissionError
 from .const import LOGGER
 from .coordinator import IkuaiCoordinator
 from .entity import IkuaiEntity, maintenance_device
+from .legacy import IkuaiLegacyError
 
 # 等待刷机完成的最长时间：固件下载+写入受网络速度影响大，放宽到 20 分钟
 _UPGRADE_TIMEOUT = 20 * 60
@@ -154,8 +155,9 @@ class IkuaiFirmwareUpdate(IkuaiEntity, UpdateEntity):
             await asyncio.sleep(_POLL_INTERVAL)
             try:
                 res = await api.get_upgrade_status()
-            except IkuaiError:
-                # 刷机期间接口偶发无响应不算失败，继续等
+            except (IkuaiError, IkuaiLegacyError):
+                # 刷机期间接口偶发无响应不算失败，继续等。
+                # 两条通道的异常是两个家族，都得接住
                 continue
             code, message = _read_upgrade_status(res)
             if code < 0:
@@ -168,8 +170,11 @@ class IkuaiFirmwareUpdate(IkuaiEntity, UpdateEntity):
             elif seen_active:
                 break
 
-        # 升级信息有 1 小时缓存，刷完后主动失效再刷新，读到的是真实版本
-        api.invalidate("/api/v4.0/system/upgrade")
+        # REST 客户端的升级信息有 1 小时缓存，刷完后主动失效再刷新；
+        # 密码档（legacy）没有缓存，天然读到实时版本
+        invalidate = getattr(api, "invalidate", None)
+        if invalidate is not None:
+            invalidate("/api/v4.0/system/upgrade")
         await self.coordinator.async_request_refresh()
 
         if self.has_update:
