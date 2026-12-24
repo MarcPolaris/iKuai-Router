@@ -168,9 +168,10 @@ After setup, open **Configure** under **Settings → Devices & services → iKua
 | Client/traffic interval | 15 s | Real-time data: client presence, rates, traffic |
 | Log/event interval | 30 s | Log and event fetching |
 | CPU / memory / disk thresholds | 85 / 90 / 90 % | Drives the corresponding binary sensors |
-| Enable legacy API | off | Upgrade a token-only setup to full read/write by adding the admin username and password |
 
 > Polling is **tiered**: each tier fetches on its own interval and reuses the previous round's cached data before then; the coordinator heartbeat is the fastest tier. Keep the system tier at its 60 s default — setting it too low needlessly loads the router.
+>
+> Changing the **login method** (token / admin credentials) is done via the integration card's "Reconfigure" entry (with connection validation); the options page no longer handles credentials.
 
 <a id="entities"></a>
 ## 🔍 Entities
