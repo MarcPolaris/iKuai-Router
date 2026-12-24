@@ -8,7 +8,9 @@
 """
 from __future__ import annotations
 
+import asyncio
 import re
+import time
 from typing import Any
 
 from homeassistant.components.update import (
@@ -21,10 +23,27 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .api import IkuaiPermissionError
+from .api import IkuaiError, IkuaiPermissionError
 from .const import LOGGER
 from .coordinator import IkuaiCoordinator
 from .entity import IkuaiEntity, maintenance_device
+
+# 等待刷机完成的最长时间：固件下载+写入受网络速度影响大，放宽到 20 分钟
+_UPGRADE_TIMEOUT = 20 * 60
+# 轮询升级状态的间隔（秒）
+_POLL_INTERVAL = 5
+
+
+def _read_upgrade_status(res: dict[str, Any]) -> tuple[int, str]:
+    """从 /system/upgrade:status 返回里取（状态码, 状态消息）。"""
+    info = res.get("auto_upgrade") if isinstance(res, dict) else None
+    if not isinstance(info, dict):
+        return 0, ""
+    try:
+        code = int(info.get("status") or 0)
+    except (TypeError, ValueError):
+        code = 0
+    return code, str(info.get("status_msg") or "")
 
 
 async def async_setup_entry(
@@ -102,9 +121,14 @@ class IkuaiFirmwareUpdate(IkuaiEntity, UpdateEntity):
     async def async_install(
         self, version: str | None, backup: bool, **kwargs: Any
     ) -> None:
-        """一键升级：复用现有 start_upgrade 接口，完成后立即刷新状态。"""
+        """一键升级：触发刷机并等到刷机结束。
+
+        爱快刷完固件不会自动重启，新版本要重启后才生效；
+        这里等刷机走完后弹持久通知提醒重启，不擅自重启路由器。
+        """
+        api = self.coordinator.api
         try:
-            await self.coordinator.api.start_upgrade()
+            await api.start_upgrade()
         except IkuaiPermissionError as err:
             LOGGER.warning("iKuai 固件升级被路由器拒绝（权限不足）: %s", err)
             raise HomeAssistantError(
@@ -114,7 +138,65 @@ class IkuaiFirmwareUpdate(IkuaiEntity, UpdateEntity):
         except Exception as err:  # noqa: BLE001
             LOGGER.error("iKuai 固件升级失败: %s", err)
             raise HomeAssistantError(f"升级失败：{err}") from err
+
+        # 等刷机走完：状态 1/2 进行中、负数失败、回到 0 结束。
+        # 必须先见到过进行中（seen_active）再回到 0 才算完成，
+        # 防止升级任务还没被路由器接受时就把"空闲"误判成"完成"。
+        deadline = time.monotonic() + _UPGRADE_TIMEOUT
+        seen_active = False
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise HomeAssistantError(
+                    "等待固件刷入超时（20 分钟）。"
+                    "请到路由器后台「系统设置 → 系统升级」确认进度。"
+                )
+            await asyncio.sleep(_POLL_INTERVAL)
+            try:
+                res = await api.get_upgrade_status()
+            except IkuaiError:
+                # 刷机期间接口偶发无响应不算失败，继续等
+                continue
+            code, message = _read_upgrade_status(res)
+            if code < 0:
+                raise HomeAssistantError(
+                    f"固件刷入失败（状态 {code}）：{message or '未知原因'}。"
+                    "请到路由器后台查看详情后重试。"
+                )
+            if code in (1, 2):
+                seen_active = True
+            elif seen_active:
+                break
+
+        # 升级信息有 1 小时缓存，刷完后主动失效再刷新，读到的是真实版本
+        api.invalidate("/api/v4.0/system/upgrade")
         await self.coordinator.async_request_refresh()
+
+        if self.has_update:
+            await self._notify_reboot_needed()
+        else:
+            LOGGER.info("iKuai 固件升级完成，版本已更新为 %s", self.installed_version)
+
+    async def _notify_reboot_needed(self) -> None:
+        """刷机完成后提醒重启生效；部分环境未启用持久通知时静默跳过。"""
+        message = (
+            f"爱快固件已刷入（{self.installed_version} → {self.latest_version}），"
+            "重启路由器后生效。请用「系统管理」里的「重启路由器」按钮，"
+            "或到路由器后台手动重启；重启期间全家会断网约 1~2 分钟。"
+        )
+        try:
+            await self.hass.services.async_call(
+                "persistent_notification",
+                "create",
+                {
+                    "title": "iKuai Router 固件升级",
+                    "message": message,
+                    "notification_id": "ikuai_router_firmware_update",
+                },
+                blocking=False,
+            )
+        except Exception:  # noqa: BLE001
+            LOGGER.debug("持久通知不可用，已跳过: %s", message)
 
     def _handle_coordinator_update(self) -> None:
         """升级失败（状态码为负）时记录告警：同一失败状态只记一次，不随每轮刷新刷屏。"""
