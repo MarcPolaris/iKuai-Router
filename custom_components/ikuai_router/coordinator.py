@@ -5,6 +5,7 @@ import asyncio
 import time
 from datetime import datetime, timedelta
 from typing import Any
+from urllib.parse import unquote
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -56,6 +57,18 @@ def _to_int(value: Any, default: int = 0) -> int:
         return default
 
 
+def _pct_clean(value: Any) -> str | None:
+    """还原接口返回里的 URL 转义（如「中兴路由器%20SR7110」），空值归一成 None。"""
+    if value is None:
+        return None
+    text = str(value).strip()
+    if not text or text == "--":
+        return None
+    if "%" in text:
+        text = unquote(text)
+    return text or None
+
+
 def _to_float(value: Any, default: float | None = None) -> float | None:
     try:
         if value in (None, "", "--"):
@@ -99,10 +112,10 @@ def normalize_mac(mac: str | None) -> str:
 
 
 def clean_client_name(client: dict[str, Any]) -> str:
-    """尽量给终端一个好读的名字。"""
+    """尽量给终端一个好读的名字（型号 / 主机名带 %20 转义的一并还原）。"""
     for key in ("termname", "comment", "client_model", "hostname"):
-        name = (client.get(key) or "").strip()
-        if name and name != "--":
+        name = _pct_clean(client.get(key))
+        if name:
             return name
     mac = normalize_mac(client.get("mac"))
     return f"终端 {mac[-5:].replace(':', '').upper()}" if mac else OFFLINE_NAME_HINT
@@ -764,6 +777,12 @@ class IkuaiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "interface": item.get("interface"),
                 "online_since": item.get("uptime"),
                 "username": item.get("username"),
+                # 终端型号 / 主机名（接口返回 %20 转义，统一还原成空格）
+                "client_model": _pct_clean(item.get("client_model")),
+                "hostname": _pct_clean(item.get("hostname")),
+                # 上级设备（接入的交换机 / AP），路由器只给 MAC 时也原样展示
+                "uplink": (item.get("uplink_addr") or "").strip() or None,
+                "uplink_dev": _pct_clean(item.get("uplink_dev")),
             }
         return online
 

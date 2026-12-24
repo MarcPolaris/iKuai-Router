@@ -44,8 +44,6 @@
       "invalid_auth": "账号密码或令牌无效",
       "cannot_connect": "无法连接路由器，请检查地址与网络",
       "unsupported_firmware": "该固件不支持 OpenAPI v4（需要 iKuai 4.0 及以上）",
-      "legacy_auth": "账号密码登录失败，请检查后重试",
-      "legacy_required": "启用传统接口需要同时填写账号和密码",
       "unknown": "未知错误，请查看日志",
       "tracker_not_found": "找不到这些终端：请检查设备名或 MAC 是否写对",
       "auth_required": "请填写管理密码或 OpenAPI 令牌"
@@ -72,9 +70,6 @@
           "cpu_threshold": "CPU 告警阈值（%）",
           "mem_threshold": "内存告警阈值（%）",
           "disk_threshold": "日志分区告警阈值（%）",
-          "enable_legacy": "启用传统接口（需要账号密码）",
-          "legacy_username": "账号",
-          "legacy_password": "密码",
           "trackers_extra": "手动添加终端（设备名或 MAC，逗号分隔）"
         },
         "data_description": {
@@ -84,7 +79,6 @@
           "logs_scan_interval": "日志与事件拉取，默认 30 秒",
           "enable_client_entities": "每个被追踪终端生成 2 个速率传感器和 1 个在线二元传感器",
           "offline_grace": "终端短暂掉线时保持在线状态，避免自动化误触发",
-          "enable_legacy": "开启后可获得 ARP 绑定校验、智能流控开关和 WAN 重拨按钮",
           "trackers_extra": "用于添加当前不在线的终端，例如关机中的手机；名字可部分匹配"
         }
       }
@@ -1082,6 +1076,36 @@
           },
           "ap_mac": {
             "name": "AP 的 MAC"
+          },
+          "uplink": {
+            "name": "上级设备"
+          },
+          "up_rate": {
+            "name": "上行速率"
+          },
+          "down_rate": {
+            "name": "下行速率"
+          },
+          "model": {
+            "name": "设备型号"
+          },
+          "hostname": {
+            "name": "Host name"
+          },
+          "connection_type": {
+            "name": "连接类型"
+          },
+          "band": {
+            "name": "频段"
+          },
+          "connect_num": {
+            "name": "连接数"
+          },
+          "comment": {
+            "name": "备注"
+          },
+          "username": {
+            "name": "认证账号"
           },
           "buffered": {
             "name": "离线缓冲中"

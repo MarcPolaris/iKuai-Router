@@ -474,23 +474,11 @@ class IkuaiOptionsFlow(OptionsFlow):
                 )
 
         if user_input is not None:
-            enable_legacy = bool(user_input.get(CONF_ENABLE_LEGACY))
-            username = (user_input.get(CONF_LEGACY_USERNAME) or "").strip()
-            password = user_input.get(CONF_LEGACY_PASSWORD) or ""
-            if enable_legacy and username and password:
-                session = async_get_clientsession(self.hass)
-                client = IkuaiLegacyClient(
-                    session,
-                    entry.data.get(CONF_BASE_URL, ""),
-                    username,
-                    password,
-                    bool(entry.data.get(CONF_VERIFY_SSL, False)),
-                )
-                if not await client.async_login():
-                    # 路由器明确拒绝才是账号密码问题；连不上时提示检查网络
-                    errors["base"] = "legacy_auth" if client.auth_rejected else "cannot_connect"
-            elif enable_legacy:
-                errors["base"] = "legacy_required"
+            # 登录方式（令牌 / 账号密码）已收口到「重新配置」入口：
+            # 选项页不再展示、也不再修改账号密码，这里只把已存在的
+            # 选项层凭据原样带下去，避免老用户提交其它选项时被静默清掉
+            prev_username = entry.options.get(CONF_LEGACY_USERNAME) or ""
+            prev_password = entry.options.get(CONF_LEGACY_PASSWORD) or ""
 
             if not errors:
                 selected = [normalize_mac(m) for m in user_input.get(CONF_TRACKERS, [])]
@@ -520,9 +508,9 @@ class IkuaiOptionsFlow(OptionsFlow):
                             CONF_CPU_THRESHOLD: int(user_input[CONF_CPU_THRESHOLD]),
                             CONF_MEM_THRESHOLD: int(user_input[CONF_MEM_THRESHOLD]),
                             CONF_DISK_THRESHOLD: int(user_input[CONF_DISK_THRESHOLD]),
-                            CONF_ENABLE_LEGACY: enable_legacy,
-                            CONF_LEGACY_USERNAME: username if enable_legacy else "",
-                            CONF_LEGACY_PASSWORD: password if enable_legacy else "",
+                            CONF_ENABLE_LEGACY: bool(prev_username and prev_password),
+                            CONF_LEGACY_USERNAME: prev_username,
+                            CONF_LEGACY_PASSWORD: prev_password,
                         }
                     )
 
@@ -576,18 +564,6 @@ class IkuaiOptionsFlow(OptionsFlow):
                     CONF_DISK_THRESHOLD,
                     default=int(entry.options.get(CONF_DISK_THRESHOLD, DEFAULT_DISK_THRESHOLD)),
                 ): vol.All(int, vol.Range(min=50, max=100)),
-                vol.Optional(
-                    CONF_ENABLE_LEGACY,
-                    default=bool(entry.options.get(CONF_ENABLE_LEGACY, False)),
-                ): bool,
-                vol.Optional(
-                    CONF_LEGACY_USERNAME, default=entry.options.get(CONF_LEGACY_USERNAME, "")
-                ): str,
-                vol.Optional(
-                    CONF_LEGACY_PASSWORD, default=entry.options.get(CONF_LEGACY_PASSWORD, "")
-                ): selector.TextSelector(
-                    selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
-                ),
             }
         )
 

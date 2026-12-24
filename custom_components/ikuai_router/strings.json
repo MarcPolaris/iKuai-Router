@@ -44,8 +44,6 @@
       "invalid_auth": "Invalid credentials (wrong password or disabled token)",
       "cannot_connect": "Cannot reach the router, check the address and network",
       "unsupported_firmware": "This firmware has no OpenAPI v4 (iKuai 4.0+ required)",
-      "legacy_auth": "Login with username/password failed",
-      "legacy_required": "Enabling legacy API requires both username and password",
       "unknown": "Unexpected error, check the logs",
       "tracker_not_found": "Could not resolve these trackers, check the name or MAC",
       "auth_required": "Please fill the admin password or an OpenAPI token"
@@ -72,9 +70,6 @@
           "cpu_threshold": "CPU alert threshold (%)",
           "mem_threshold": "Memory alert threshold (%)",
           "disk_threshold": "Log partition alert threshold (%)",
-          "enable_legacy": "Enable legacy API (username/password)",
-          "legacy_username": "Username",
-          "legacy_password": "Password",
           "trackers_extra": "Add trackers manually (name or MAC, comma separated)"
         },
         "data_description": {
@@ -84,7 +79,6 @@
           "logs_scan_interval": "Log and event fetching; default 30s",
           "enable_client_entities": "Creates two rate sensors and one online binary sensor per tracked client",
           "offline_grace": "Keeps a client online briefly after it disconnects, avoiding automation flapping",
-          "enable_legacy": "Unlocks ARP binding, traffic shaping switches and the WAN reconnect button",
           "trackers_extra": "Use this for devices that are currently offline; partial names are matched"
         }
       }
@@ -1082,6 +1076,36 @@
           },
           "ap_mac": {
             "name": "AP MAC"
+          },
+          "uplink": {
+            "name": "Uplink device"
+          },
+          "up_rate": {
+            "name": "Upload rate"
+          },
+          "down_rate": {
+            "name": "Download rate"
+          },
+          "model": {
+            "name": "Device model"
+          },
+          "hostname": {
+            "name": "Host name"
+          },
+          "connection_type": {
+            "name": "Connection type"
+          },
+          "band": {
+            "name": "Band"
+          },
+          "connect_num": {
+            "name": "Connections"
+          },
+          "comment": {
+            "name": "Comment"
+          },
+          "username": {
+            "name": "Auth username"
           },
           "buffered": {
             "name": "Buffered"
