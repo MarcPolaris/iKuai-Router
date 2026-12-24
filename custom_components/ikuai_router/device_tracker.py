@@ -14,6 +14,35 @@ from .coordinator import IkuaiCoordinator, normalize_mac
 from .entity import clients_device, IkuaiEntity
 
 
+def _ssid_band(ssid: str | None) -> str | None:
+    """从 SSID 名字里认频段（ZTE-5G → 5 GHz）；认不出来不下结论。"""
+    if not ssid:
+        return None
+    lowered = ssid.lower()
+    if "5g" in lowered or "5ghz" in lowered:
+        return "5 GHz"
+    if "2.4g" in lowered or "2g" in lowered:
+        return "2.4 GHz"
+    return None
+
+
+def _fmt_rate(value: Any) -> str | None:
+    """实时速率按人话格式化（字节/秒 → KB/s、MB/s），拿不到就 None。"""
+    if not value:
+        return None
+    try:
+        rate = float(value)
+    except (TypeError, ValueError):
+        return None
+    if rate <= 0:
+        return None
+    if rate >= 1024 * 1024:
+        return f"{rate / 1024 / 1024:.2f} MB/s"
+    if rate >= 1024:
+        return f"{rate / 1024:.1f} KB/s"
+    return f"{rate:.0f} B/s"
+
+
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
@@ -114,17 +143,38 @@ class IkuaiTracker(IkuaiEntity, ScannerEntity):
         client = self._client
         if not client:
             return {"mac": self._mac, "configured": self._custom_name is not None}
+        # 连接类型：接口给了 SSID / AP / 信号任意一个就算 Wi-Fi；
+        # 只有接口名（如 lan1）就按有线算；什么都拿不到（离线记忆）就不下结论
+        if client.get("ssid") or client.get("apmac") or client.get("signal"):
+            connection_type = "Wi-Fi"
+            band = _ssid_band(client.get("ssid"))
+        elif client.get("interface"):
+            connection_type = "Ethernet"
+            band = None
+        else:
+            connection_type = None
+            band = None
         return {
             "mac": self._mac,
             "ip": client.get("ip"),
             "vendor": client.get("vendor"),
             "client_type": client.get("client_type"),
+            "model": client.get("client_model"),
+            "hostname": client.get("hostname") or None,
+            "connection_type": connection_type,
+            "band": band,
             "interface": client.get("interface"),
             "ssid": client.get("ssid") or None,
             "signal_dbm": client.get("signal") or None,
             "ap_mac": client.get("apmac") or None,
+            "uplink": client.get("uplink_dev") or client.get("uplink"),
             "online_since": client.get("online_since"),
+            "up_rate": _fmt_rate(client.get("upload")),
+            "down_rate": _fmt_rate(client.get("download")),
             "total_up_mb": round(client.get("total_up", 0) / 1024 / 1024, 2),
             "total_down_mb": round(client.get("total_down", 0) / 1024 / 1024, 2),
+            "connect_num": client.get("connect_num") or None,
+            "comment": client.get("comment") or None,
+            "username": client.get("username") or None,
             "buffered": client.get("offline_buffering", False),
         }

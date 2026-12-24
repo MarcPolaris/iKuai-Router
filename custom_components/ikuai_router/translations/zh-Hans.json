@@ -1077,6 +1077,36 @@
           "ap_mac": {
             "name": "AP 的 MAC"
           },
+          "uplink": {
+            "name": "上级设备"
+          },
+          "up_rate": {
+            "name": "上行速率"
+          },
+          "down_rate": {
+            "name": "下行速率"
+          },
+          "model": {
+            "name": "设备型号"
+          },
+          "hostname": {
+            "name": "Host name"
+          },
+          "connection_type": {
+            "name": "连接类型"
+          },
+          "band": {
+            "name": "频段"
+          },
+          "connect_num": {
+            "name": "连接数"
+          },
+          "comment": {
+            "name": "备注"
+          },
+          "username": {
+            "name": "认证账号"
+          },
           "buffered": {
             "name": "离线缓冲中"
           },
